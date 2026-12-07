@@ -39,6 +39,20 @@ App 版本取自已验证的加载清单。
 
 客户端：`python -B tooling/scripts/diagnostic-client.py --host IP:18080 --token-file CREDENTIAL.json --mac MAC --operation versions`。
 
+## 远程旋钮事件
+
+`POST /api/diagnostic/knob` 使用相同的设备码 Bearer 鉴权，JSON 正文包含 `device_mac` 与 `action`。
+动作支持 `left`（键值 19）、`right`（键值 20）、`press`（短按确认键值 10）和 `status`（只读）。每次请求最多发送一个键。
+UI 线程通过 0055 的原厂窗口事件分发器处理它，复用原厂页面、App 宿主和上传提示的正常键值路径。
+需要主页面窗口可见且亮屏。此接口用于测试窗口导航，覆盖范围从 UI 键值分发开始，包括短按确认，不包含编码器、物理按下/释放、长按或子窗口内部导航。
+
+成功响应给出 `page_before`、`page_after`、`visible`、`awake`、`animation_idle` 和 `boot_id`。页面编号是原厂物理索引，`-1` 代表主窗口不存在。成功表示已完成事件分发，异步 App 准备或动画结束后可用 `status` 核对最终页。若 UI 未领取请求，服务器取消该动作并返回 503；若已开始执行但结果未知，返回 504。遇到网络掉线或结果未知时，先查询状态，避免重复触发。
+
+```sh
+python3 -B tooling/scripts/diagnostic-client.py --host IP:18080 --token-file CREDENTIAL.json \
+  --mac MAC --operation knob --knob-action right
+```
+
 ## 共享屏幕宿主与平台代码
 
 `native_platform.cpp` 提供默认无 App 启动入口：保持原厂页面与事件注册，通过独立窗口观察器/50ms timer 保存服务生命周期，在后台启动维护服务；窗口 DELETE 后解除订阅，下一次创建窗口时复用服务。`native_sha256.cpp` 为独立构建提供 SHA256 字节工具实现。构建/打包入口为 `tooling/scripts/build-firmware.py`，不依赖外部 App 仓库。

@@ -233,6 +233,9 @@ bool Ap01NativeServices::start(const Ap01MaintenanceBridge &bridge,uint64_t boot
         static_cast<State *>(p)->owner->bootEvent(Ap01BootEvent::Trial,safety);
     };
     port.diagnostic.romBuild=s->firmwareBuild;
+    port.diagnostic.knob=[](void *p,Ap01KnobAction action,Ap01KnobSnapshot &snapshot){
+        return static_cast<State *>(p)->owner->remoteKnob(action,snapshot);
+    };
     port.diagnostic.logStatus=[](void *p,uint32_t &seq,uint32_t &errors,uint32_t &dropped){
         auto &s=*static_cast<State *>(p);
         s.networkLog.status(seq,errors,dropped);return s.logStarted.load();
@@ -259,6 +262,38 @@ bool Ap01NativeServices::start(const Ap01MaintenanceBridge &bridge,uint64_t boot
 }
 void Ap01NativeServices::networkEvent(unsigned service,Ap01NetEvent event,int value){
     if(auto *s=live.load(std::memory_order_acquire))s->networkEvent(service,event,value);
+}
+Ap01KnobResult Ap01NativeServices::remoteKnob(Ap01KnobAction action,Ap01KnobSnapshot &snapshot){
+    unsigned state=KnobIdle;
+    unsigned pending=unsigned(action);
+    if(!knobState.compare_exchange_strong(state,pending,std::memory_order_release))
+        return Ap01KnobResult::Busy;
+    for(unsigned attempt=0;;++attempt){
+        state=knobState.load(std::memory_order_acquire);
+        if(state==KnobDone||state==KnobRejected)break;
+        if(attempt<50){pause(10);continue;}
+        // Cancel commands that the UI did not claim. A running dispatch can
+        // still finish, but its result must never be reused by another request.
+        if(state==pending&&knobState.compare_exchange_strong(state,KnobIdle))
+            return Ap01KnobResult::Timeout;
+        if(state==KnobRunning&&knobState.compare_exchange_strong(state,KnobAbandoned))
+            return Ap01KnobResult::Unknown;
+        break;
+    }
+    if(state!=KnobDone&&state!=KnobRejected)return Ap01KnobResult::Unknown;
+    snapshot=knobSnapshot;
+    knobState.store(KnobIdle,std::memory_order_release);
+    return state==KnobDone?Ap01KnobResult::Ok:Ap01KnobResult::WindowUnavailable;
+}
+void Ap01NativeServices::pollKnob(ap01_window &window){
+    unsigned requested=knobState.load(std::memory_order_acquire);
+    if(requested==KnobIdle||requested>=KnobRunning||
+       !knobState.compare_exchange_strong(requested,KnobRunning))return;
+    knobSnapshot={};
+    bool accepted=ap01WindowKnob(window,Ap01KnobAction(requested),knobSnapshot);
+    unsigned running=KnobRunning;
+    if(!knobState.compare_exchange_strong(running,accepted?KnobDone:KnobRejected))
+        knobState.store(KnobIdle,std::memory_order_release);
 }
 bool Ap01NativeServices::tryAppOperation(){
     auto *s=live.load(std::memory_order_acquire);

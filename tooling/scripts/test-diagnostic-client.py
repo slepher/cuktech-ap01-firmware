@@ -23,6 +23,13 @@ with tempfile.TemporaryDirectory(prefix='ap01-diag-client-') as directory:
         client.main()
         query.assert_called_once_with('127.0.0.1:1','a'*32,mac,'versions')
         assert json.loads(output.call_args.args[0])['apps']==[]
+    args=['diagnostic','--host','127.0.0.1:1','--token-file',str(token),'--mac',mac,
+          '--operation','knob','--knob-action','right']
+    receipt={'result':'ok','knob_action':'right','page_before':6,'page_after':19}
+    with patch('sys.argv',args),patch.object(client,'request',return_value=receipt) as query,patch('builtins.print') as output:
+        client.main()
+        query.assert_called_once_with('127.0.0.1:1','a'*32,mac,'knob',{'action':'right'})
+        assert json.loads(output.call_args.args[0])==receipt
     for name,operation,raw,total,length in [('binary','file',b'\x00\xffA',3,None),('empty-log','file',b'',None,1024),('short-flash','flash',b'A',0x1000000,1024)]:
         out=root/name
         args=['diagnostic','--host','127.0.0.1:1','--token-file',str(token),'--mac',mac,

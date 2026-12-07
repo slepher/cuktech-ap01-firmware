@@ -3,6 +3,11 @@
   "description": "Exact consumed-layout instruction bytes reviewed against pinned0041/0055 ROMs; static evidence, not target execution.",
   "checks": [
     {
+      "contract": "0055 stock KEY sender: window, event code 17 and borrowed key address",
+      "new": "0xa01b416c",
+      "instruction_hex": "1306c4fe c5452685ef60e1c3"
+    },
+    {
       "contract": "PollFd24: array stride24",
       "old": "0xa003f5c6",
       "new": "0xa003f5c6",

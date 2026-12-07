@@ -6,14 +6,23 @@
 #include <type_traits>
 #include <vector>
 #include "screen_port.h"
+#include "remote_knob.h"
 static unsigned registrations, deletions, polls, events;
 static bool failTimer;
 static void (*nativeEvent)(void *);
 static void (*nativeTimer)(void *);
 static unsigned wakes,raises,drawnNames;
 static uint8_t displayActivity;
+static uint8_t displayAwake=1,displayHidden;
+static uint32_t activeWindow;
 #undef AP01_ROM_ADDRESS_0x62fc403a
 #define AP01_ROM_ADDRESS_0x62fc403a ((uintptr_t)&displayActivity)
+#undef AP01_ROM_ADDRESS_0x62fc4039
+#define AP01_ROM_ADDRESS_0x62fc4039 ((uintptr_t)&displayAwake)
+#undef AP01_ROM_ADDRESS_0x62fc4053
+#define AP01_ROM_ADDRESS_0x62fc4053 ((uintptr_t)&displayHidden)
+#undef AP01_ROM_ADDRESS_0x62fc95bc
+#define AP01_ROM_ADDRESS_0x62fc95bc ((uintptr_t)&activeWindow)
 
 struct Widget {
     uint8_t data[0x70]{};
@@ -35,6 +44,7 @@ static void *pageChild(void *window,int index){
     assert(window==&browser&&(index==0||index==1));return index?&otherPage:&display;
 }
 static unsigned eventKey(void *){return key;}
+static int emitKey(void *,unsigned,void *);
 const void *ap01UpdateProgressFont(){return &display;}
 static void *topLayer(void *d){assert(!d);return &display;}
 static void *widget(void *parent){
@@ -95,6 +105,7 @@ template<class T,class F>static T checked(F fn) {
 }
 template<class T>static T rom(uintptr_t address) {
     switch(address) {
+    case AP01_ROM_KNOB_EVENT_SEND:return checked<T>(&emitKey);
     case AP01_ROM_ADDR(0xa00b2ff4):return checked<T>(&currentPage);
     case AP01_ROM_ADDR(0xa00dcee4):return checked<T>(&pageChild);
     case AP01_ROM_ADDR(0xa00d8af6):return checked<T>(&eventKey);
@@ -142,6 +153,38 @@ static void send(void *target,ap01_window &w,unsigned code) {
     alignas(void *) unsigned char data[32]={};
     memcpy(data,&target,sizeof(target));memcpy(data+8,&code,4);
     auto *context=&w;memcpy(data+12,&context,sizeof(context));nativeEvent(data);
+}
+static ap01_window *knobWindow;
+static int emitKey(void *target,unsigned code,void *param){
+    assert(knobWindow&&target==&browser&&code==0x11);
+    key=*static_cast<unsigned *>(param);
+    send(target,*knobWindow,code);
+    return 0;
+}
+static void remoteKnob(){
+    ap01_window window{};
+    window.win=&browser;window.context=&window;
+    window.poll=[](void *){};
+    window.event=[](void *,void *event){
+        if(ap01_event_code(event)!=0x11)return;
+        unsigned key=ap01_event_key(event);
+        if(key==0x14)activePage=1;
+        else if(key==0x13)activePage=0;
+        else assert(key==10);
+    };
+    activePage=0;knobWindow=&window;
+    assert(ap01_window_bind(&window));
+    Ap01KnobSnapshot result;
+    assert(ap01WindowKnob(window,Ap01KnobAction::Right,result));
+    assert(result.before==0&&result.after==1&&result.visible&&result.awake);
+    assert(ap01WindowKnob(window,Ap01KnobAction::Press,result)&&result.after==1&&key==10);
+    assert(ap01WindowKnob(window,Ap01KnobAction::Left,result)&&result.after==0&&key==0x13);
+    displayAwake=0;
+    assert(!ap01WindowKnob(window,Ap01KnobAction::Right,result)&&activePage==0);
+    assert(ap01WindowKnob(window,Ap01KnobAction::Status,result)&&!result.awake&&result.after==0);
+    send(&browser,window,0x29);
+    assert(ap01_window_unbind(&window));
+    knobWindow=nullptr;
 }
 static void updateProgress() {
     using Kind=Ap01UpdateKind;using Phase=Ap01UpdatePhase;
@@ -290,6 +333,7 @@ int main() {
     assert(ap01_window_unbind(&w));assert(deletions==2);
     assert(events==4&&polls==5);
     updateProgress();
+    remoteKnob();
     puts("window binding: duplicate/rebind, creation failure, live subscription, nested dispatch and DELETE lifetime passed");
     puts("update view: modal deferral, phase focus, chunk refresh, bidirectional page navigation, press dismissal, three-line DOT filename and cleanup passed");
 }

@@ -1,4 +1,4 @@
-"""Authenticated, read-only AP01 maintenance diagnostics. Never print file data."""
+"""Authenticated AP01 maintenance diagnostics and UI input. Never print file data."""
 import argparse
 import hashlib
 import json
@@ -31,6 +31,14 @@ def chunk(value, offset, length, boot):
     if len(raw) != value['length'] or len(raw) > length or zlib.crc32(raw) != value['crc32']:
         raise ValueError('chunk length/CRC mismatch')
     return raw
+
+
+def knob(host, token, mac, action):
+    # Each request represents one gesture. Never retry after a lost response.
+    value = request(host, token, mac, 'knob', {'action': action})
+    if value.get('result') != 'ok' or value.get('knob_action') != action:
+        raise ValueError('knob reply mismatch')
+    return value
 
 
 NETWORK_ROW_BYTES = 192
@@ -224,7 +232,8 @@ def main():
     parser.add_argument('--host', required=True, help='IP:port of the maintenance service')
     parser.add_argument('--token-file', type=Path, required=True, help='device credential JSON (device_code for maintenance)')
     parser.add_argument('--mac', default='34F01557210B')
-    parser.add_argument('--operation', choices=('status', 'versions', 'file', 'flash', 'network-log', 'boot-log'), default='status')
+    parser.add_argument('--operation', choices=('status', 'versions', 'file', 'flash', 'network-log', 'boot-log', 'knob'), default='status')
+    parser.add_argument('--knob-action', choices=('left', 'right', 'press', 'status'))
     parser.add_argument('--path', help='absolute /data or /resource filename, or /dev/ramlog')
     parser.add_argument('--offset', type=lambda s:int(s,0), default=0)
     parser.add_argument('--length', type=lambda s:int(s,0))
@@ -234,6 +243,13 @@ def main():
     if credential.get('device_mac') != args.mac:
         parser.error('registered MAC mismatch')
     token = credential.get('device_code') or credential['token']
+    if args.operation == 'knob':
+        if not args.knob_action:
+            parser.error('knob requires --knob-action')
+        print(json.dumps(knob(args.host, token, args.mac, args.knob_action)))
+        return
+    if args.knob_action:
+        parser.error('--knob-action requires --operation knob')
     status = request(args.host, token, args.mac, 'versions' if args.operation == 'versions' else 'status')
     if args.operation in ('network-log', 'boot-log'):
         if not args.output:

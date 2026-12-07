@@ -2,6 +2,7 @@
 #include "native_http.h"
 #include "native_wifi_trace.h"
 #include "app_supervision.h"
+#include "remote_knob.h"
 
 // Owned by the resident maintenance service, independent of business/UI state.
 // Readers return a byte count or negative errno; they never open for writing.
@@ -15,6 +16,7 @@ struct Ap01DiagnosticPort {
     // Non-null only when this ROM supports file App loading. Snapshot is read-only.
     Ap01RuntimeSnapshot (*runtime)(void *) = nullptr;
     bool (*logStatus)(void *,uint32_t &seq,uint32_t &errors,uint32_t &dropped) = nullptr;
+    Ap01KnobResult (*knob)(void *,Ap01KnobAction,Ap01KnobSnapshot &) = nullptr;
 };
 Ap01HttpReply ap01DiagnosticHttp(const Ap01DiagnosticPort &, const Ap01HttpRequest &,
                                     const char *mac, uint64_t boot);

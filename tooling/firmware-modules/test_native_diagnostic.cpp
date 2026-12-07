@@ -1,4 +1,4 @@
-// Host sanitizer check of the bounded read-only wire contract; no ROM execution.
+// Host sanitizer check of the bounded diagnostic wire contract; no ROM execution.
 #include "native_diagnostic.h"
 #include "native_json.h"
 #include <assert.h>
@@ -93,5 +93,21 @@ int main() {
     reply=call(port,"/api/diagnostic/flash","POST","{\"device_mac\":\"34F01557210B\",\"offset\":16777215,\"length\":1}");
     assert(reply.status==200&&strstr(reply.bytes.c_str(),"\"data_hex\":\"42\""));
     assert(call({},"/api/diagnostic/flash","POST","{\"device_mac\":\"34F01557210B\",\"offset\":0,\"length\":1}").status==501);
+    const char *knob="/api/diagnostic/knob";
+    const char *right="{\"device_mac\":\"34F01557210B\",\"action\":\"right\"}";
+    assert(call(port,knob,"POST",right).status==501);
+    port.knob=[](void *,Ap01KnobAction action,Ap01KnobSnapshot &state){
+        assert(action==Ap01KnobAction::Right);state={6,19,true,true,false};
+        return Ap01KnobResult::Ok;
+    };
+    assert(call(port,knob,"GET",right).status==405);
+    assert(call(port,knob,"POST","{\"device_mac\":\"34F01557210B\",\"action\":\"hold\"}").status==400);
+    assert(call(port,knob,"POST","{\"device_mac\":\"000000000000\",\"action\":\"right\"}").status==409);
+    s.busy=true;assert(call(port,knob,"POST",right).status==409);s.busy=false;
+    reply=call(port,knob,"POST",right);
+    assert(reply.status==200&&!ArduinoJson::deserializeJson(parsed,reply.bytes.c_str()));
+    assert(parsed["knob_action"]=="right"&&parsed["page_before"]==6&&parsed["page_after"]==19);
+    port.knob=[](void *,Ap01KnobAction,Ap01KnobSnapshot &){return Ap01KnobResult::Unknown;};
+    assert(call(port,knob,"POST",right).status==504);
     puts("0041 diagnostic protocol: passed");
 }

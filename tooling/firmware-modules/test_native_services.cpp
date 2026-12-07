@@ -9,6 +9,7 @@
 #include "app_network.h"
 #include "app_binding.h"
 #include "native_maintenance.h"
+#include "screen_port.h"
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
@@ -21,6 +22,9 @@
 namespace {
 bool stockBusy=false;
 unsigned threads=0,slotReads=0;
+Ap01NativeServices *knobService=nullptr;
+ap01_window knobWindow{};
+unsigned knobPauses=0,knobDispatches=0;
 struct StopMaintenanceModel {};
 struct AppWire {
     Ap01NetworkOps api{};
@@ -63,6 +67,10 @@ struct MaintenanceWire {
 }
 extern "C" const uint8_t ap01_native_manifest[256]={};
 extern "C" void *ap01_window_services(){return nullptr;}
+bool ap01WindowKnob(ap01_window &window,Ap01KnobAction action,Ap01KnobSnapshot &snapshot){
+    assert(&window==&knobWindow&&action==Ap01KnobAction::Right);
+    ++knobDispatches;snapshot={6,19,true,true,false};return true;
+}
 namespace ap01_native {
 uint64_t nowMs(){return 100;}
 bool firmwareBusy(){return stockBusy;}
@@ -110,7 +118,10 @@ int flashOpen(Flash *,uint32_t){assert(false);return -1;}
 int flashWrite(Flash *,uint32_t,const void *,uint32_t){assert(false);return -1;}
 int flashVerify(Flash *,uint32_t){assert(false);return -1;}
 void flashClose(Flash *){assert(false);}
-void pause(unsigned){assert(false);}
+void pause(unsigned ms){
+    assert(ms==10);++knobPauses;
+    if(knobService)knobService->pollKnob(knobWindow);
+}
 void reboot(){assert(false);}
 }
 Ap01VfsOps ap01RomVfs(){
@@ -139,6 +150,14 @@ Ap01WifiSwitchPort ap01WifiSwitchNativePort(void *context,bool (*busy)(void *)){
 }
 int main(){
     Ap01NativeServices services;
+    Ap01KnobSnapshot knob;
+    knobService=&services;
+    assert(services.remoteKnob(Ap01KnobAction::Right,knob)==Ap01KnobResult::Ok);
+    assert(knob.before==6&&knob.after==19&&knobPauses==1&&knobDispatches==1);
+    knobService=nullptr;
+    assert(services.remoteKnob(Ap01KnobAction::Right,knob)==Ap01KnobResult::Timeout);
+    services.pollKnob(knobWindow);
+    assert(knobPauses==51&&knobDispatches==1);
     assert(!services.tryAppOperation());
     assert(services.start({},1,nullptr,nullptr)&&threads==3&&slotReads==1);
     assert(!services.busy());

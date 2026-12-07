@@ -2,6 +2,8 @@
 /* Reviewed 0041 -> 0055 ROM locations; APP_PACKAGE and App ABI remain unchanged.
    0055 SHA256: 0d4a2c10314e984e8425f77385f3be89ebe33937eaa711938fda8f318a909bb7
    Static instruction/layout evidence: docs/0055-address-migration.md. */
+// 0055 native object event sender used by the stock KEY dispatch.
+#define AP01_ROM_KNOB_EVENT_SEND 0xa00ca5b2
 #define AP01_ROM_ADDRESS_0x62fc4039 0x62fc4a9d
 #define AP01_ROM_ADDRESS_0x62fc403a 0x62fc4a9e
 #define AP01_ROM_ADDRESS_0x62fc4053 0x62fc4ab7

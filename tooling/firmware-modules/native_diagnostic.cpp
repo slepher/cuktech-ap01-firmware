@@ -36,7 +36,8 @@ Ap01HttpReply ap01DiagnosticHttp(const Ap01DiagnosticPort &port, const Ap01HttpR
     bool query = status || versions;
     bool file = !strcmp(request.path, "/api/diagnostic/file");
     bool flash = !strcmp(request.path, "/api/diagnostic/flash");
-    if (!query && !file && !flash) return failure(404, "unsupported_endpoint");
+    bool knob = !strcmp(request.path, "/api/diagnostic/knob");
+    if (!query && !file && !flash && !knob) return failure(404, "unsupported_endpoint");
     if (strcmp(request.method, query ? "GET" : "POST")) return failure(405, "method");
     if (!query) {
         if (strcmp(request.contentType, "application/json") || request.length > 1024 ||
@@ -52,6 +53,34 @@ Ap01HttpReply ap01DiagnosticHttp(const Ap01DiagnosticPort &port, const Ap01HttpR
         output["flash_bytes"] = 0x1000000u;
         output["file_reader"] = port.file != nullptr;
         output["flash_reader"] = port.flash != nullptr;
+    }
+    if(status)output["remote_knob"] = port.knob != nullptr;
+    if(knob) {
+        const char *actionName=input["action"].as<const char *>();
+        if(!actionName||input.size()!=2)return failure(400,"knob_action");
+        Ap01KnobAction action;
+        if(!strcmp(actionName,"left"))action=Ap01KnobAction::Left;
+        else if(!strcmp(actionName,"right"))action=Ap01KnobAction::Right;
+        else if(!strcmp(actionName,"press"))action=Ap01KnobAction::Press;
+        else if(!strcmp(actionName,"status"))action=Ap01KnobAction::Status;
+        else return failure(400,"knob_action");
+        if(!port.knob)return failure(501,"knob_unavailable");
+        if(action!=Ap01KnobAction::Status&&port.busy&&port.busy(port.context))
+            return failure(409,"knob_maintenance_busy");
+        Ap01KnobSnapshot snapshot;
+        switch(port.knob(port.context,action,snapshot)) {
+        case Ap01KnobResult::Busy:return failure(409,"knob_busy");
+        case Ap01KnobResult::WindowUnavailable:return failure(409,"knob_window_unavailable");
+        case Ap01KnobResult::Timeout:return failure(503,"knob_not_dispatched");
+        case Ap01KnobResult::Unknown:return failure(504,"knob_result_unknown");
+        case Ap01KnobResult::Ok:break;
+        }
+        output["knob_action"]=actionName;
+        output["page_before"]=snapshot.before;
+        output["page_after"]=snapshot.after;
+        output["visible"]=snapshot.visible;
+        output["awake"]=snapshot.awake;
+        output["animation_idle"]=snapshot.animationIdle;
     }
     if(query) {
         output["versions_protocol"] = 1;
@@ -96,7 +125,7 @@ Ap01HttpReply ap01DiagnosticHttp(const Ap01DiagnosticPort &port, const Ap01HttpR
             item["a"]=e.a;item["b"]=e.b;item["c"]=e.c;item["d"]=e.d;
         }
     }
-    if (!query) {
+    if (file || flash) {
         if (!input["offset"].is<uint32_t>() || !input["length"].is<unsigned>()) return failure(400, "range");
         uint32_t offset = input["offset"].as<uint32_t>();
         unsigned length = input["length"].as<unsigned>();

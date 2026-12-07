@@ -152,6 +152,7 @@ void unboundMaintenance(const std::string &folder,const std::string &image,Disk 
         Ap01Maintenance maintenance(fs,servicePort,{},"AABBCCDDEEFF",30);assert(maintenance.begin());
         Ap01HttpWorkspace workspace;
         assert(maintenance.handle(request("GET","/api/diagnostic/versions",{},""),1).status==401);
+        assert(maintenance.handle(request("POST","/api/diagnostic/knob",{},""),1).status==401);
         auto versions=maintenance.handle(request("GET","/api/diagnostic/versions",{},disk.code),1);
         assert(versions.status==200 && strstr(versions.bytes.c_str(),"\"modified_version\":\"0.1.4\""));
         assert(strstr(versions.bytes.c_str(),"\"supports_app\":false") && strstr(versions.bytes.c_str(),"\"apps\":[]"));

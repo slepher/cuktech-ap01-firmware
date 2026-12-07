@@ -6,6 +6,7 @@
 #include <atomic>
 #include "app_supervision.h"
 #include "update_progress.h"
+#include "remote_knob.h"
 // Firmware-owned platform services. App supplies only pairing, identity and
 // health callbacks, and observes a single availability gate.
 class Ap01NativeServices {
@@ -17,6 +18,9 @@ class Ap01NativeServices {
     std::atomic<unsigned> bootWorker{BootIdle};
     uint64_t traceBoot=0;
     int traceSlot=-1;
+    enum KnobState : unsigned {KnobIdle=0, KnobRunning=128, KnobDone, KnobRejected, KnobAbandoned};
+    std::atomic<unsigned> knobState{KnobIdle};
+    Ap01KnobSnapshot knobSnapshot;
     static void *runBootTrace(void *);
     void *updateContext=nullptr;
     Ap01HttpReply (*updateHandler)(void *,const Ap01HttpRequest &,const char *,uint64_t)=nullptr;
@@ -38,6 +42,8 @@ public:
     bool busy() const;
     bool listening() const;
     uint32_t heartbeat() const;
+    Ap01KnobResult remoteKnob(Ap01KnobAction,Ap01KnobSnapshot &);
+    void pollKnob(ap01_window &);
     void appStatus(void *context,void (*snapshot)(void *,Ap01SupervisorSnapshot &)){
         statusContext=context;statusSnapshot=snapshot;
     }

@@ -3,6 +3,10 @@
 #include "boot_trace.h"
 #include "native_device_code_font.h"
 #include "update_progress.h"
+#include "remote_knob.h"
+#ifdef __riscv
+#include "native_services.h"
+#endif
 #include <new>
 #include <stdio.h>
 #include <string.h>
@@ -126,6 +130,21 @@ extern "C" int ap01_window_visible(ap01_window *w){return w->win&&!*(volatile ui
     *(volatile uint32_t *)(uintptr_t)AP01_ROM_ADDR(0x62fc95bc)==*(uint32_t *)((uint8_t *)w->win+0x30)&&!*((uint8_t *)w->win+0x4d);}
 extern "C" int ap01_window_awake(ap01_window *w){return ap01_window_visible(w)&&*(volatile uint8_t *)(uintptr_t)AP01_ROM_ADDR(0x62fc4039)==1;}
 extern "C" int ap01_window_idle(ap01_window *w){return w->win&&*((uint8_t *)w->win+0x4c);}
+bool ap01WindowKnob(ap01_window &w,Ap01KnobAction action,Ap01KnobSnapshot &snapshot){
+    snapshot={};
+    snapshot.before=w.win?int(ap01_window_active(&w)):-1;
+    if(action!=Ap01KnobAction::Status) {
+        if(!ap01_window_awake(&w)||w.event_root!=w.win)return false;
+        unsigned key=unsigned(action);
+        // Same native LV_EVENT_KEY and borrowed uint32_t parameter as stock.
+        ROM(AP01_ROM_KNOB_EVENT_SEND,int (*)(void *,unsigned,void *))(w.win,0x11,&key);
+    }
+    snapshot.after=w.win?int(ap01_window_active(&w)):-1;
+    snapshot.visible=ap01_window_visible(&w);
+    snapshot.awake=ap01_window_awake(&w);
+    snapshot.animationIdle=snapshot.visible&&ap01_window_idle(&w);
+    return true;
+}
 extern "C" void ap01_window_activity(void){*(volatile uint8_t *)(uintptr_t)AP01_ROM_ADDR(0x62fc403a)=1;}
 extern "C" void ap01_window_wake(void){ROM(AP01_ROM_ADDR(0xa00a769a),int (*)())();ap01_window_activity();}
 extern "C" void *ap01_window_child(ap01_window *w,unsigned index){return ROM(AP01_ROM_ADDR(0xa00dcee4),void *(*)(void *,int))(w->win,index);}
@@ -454,6 +473,9 @@ static void timer(void *t){
         if(w->update_progress)pollUpdate(*w,ap01_window_visible(w),ap01_window_idle(w));
         observeDisplay(*w);
         --w->dispatch_depth;
+#ifdef __riscv
+        if(w->services&&!w->dispatch_depth)static_cast<Ap01NativeServices *>(w->services)->pollKnob(*w);
+#endif
     }
 }
 static void event(void *e){
