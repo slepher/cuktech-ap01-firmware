@@ -14,7 +14,7 @@ enum class Ap01ManifestPublishResult {Ok,Invalid,Conflict,Storage,Unknown};
 // Single installer worker, immutable input. Parent directories already prepared.
 // Unknown requires observing/reconciling storage before proceeding to journal.save.
 Ap01ManifestPublishResult ap01PublishManifest(const Ap01VfsOps &,const AppPackageReader &,
-    const Ap01ManifestLimits &,Ap01Manifest &validated);
+    const Ap01ManifestLimits &,Ap01Manifest &validated,Ap01ManifestUse=Ap01ManifestUse::Current);
 // Actual begin under the single platform maintenance-operation lease. Replay
 // does not mutate storage. On New, creates store directories, queries capacity,
 // publishes both Manifests, and only then persists Receiving. Unknown freezes

@@ -14,7 +14,7 @@ bool name(const uint8_t *p){
 bool read(const AppPackageReader &r,uint32_t at,uint8_t *p,uint32_t n){return r.read&&at<=r.size&&n<=r.size-at&&r.read(r.context,at,p,n);}
 }
 using E=Ap01ManifestError;
-E ap01ReadManifest(const AppPackageReader &r,const Ap01ManifestLimits &limits,Ap01Manifest &out){
+E ap01ReadManifest(const AppPackageReader &r,const Ap01ManifestLimits &limits,Ap01Manifest &out,Ap01ManifestUse use){
     out={};uint8_t h[64];
     if(r.size<64)return E::Header;
     if(!read(r,0,h,64))return E::Read;
@@ -37,7 +37,9 @@ E ap01ReadManifest(const AppPackageReader &r,const Ap01ManifestLimits &limits,Ap
         if(!zero(b+112,12))return E::Header;
         e.capabilities=u64(b+124);
         e.tcp=u16(b+132);e.udp=u16(b+134);e.order=u16(b+136);e.tasks=u16(b+138);e.pages=u16(b+140);
-        if(u16(b+142)||u32(b+144)!=AP01_APP_ABI_VERSION||!zero(b+148,12))return E::Header;
+        uint32_t abi=u32(b+144);
+        if(!i&&use==Ap01ManifestUse::StoredMetadata&&abi==3)out.abi_version=abi;
+        if(u16(b+142)||abi!=out.abi_version||!zero(b+148,12))return E::Header;
         if(e.order>=count||(orders&(1u<<e.order)))return E::Order;
         orders|=1u<<e.order;out.order[e.order]=uint8_t(i);
         if(e.package_bytes<256||!e.image_bytes||e.stack_bytes<256||(e.stack_bytes&15)||
@@ -62,7 +64,7 @@ E ap01ReadManifest(const AppPackageReader &r,const Ap01ManifestLimits &limits,Ap
     uint8_t digest[32];hash.finish(digest);return memcmp(digest,out.digest,32)?E::Integrity:E::Ok;
 }
 E ap01CheckManifestPackages(const Ap01Manifest &m,const Ap01ManifestPackages &io){
-    if(m.count>AP01_MANIFEST_APPS||!io.open||!io.close)return E::Header;
+    if(m.abi_version!=AP01_APP_ABI_VERSION||m.count>AP01_MANIFEST_APPS||!io.open||!io.close)return E::Header;
     for(uint32_t i=0;i<m.count;++i){const auto &e=m.entries[i];AppPackageReader reader{};
         if(!io.open(io.context,e,reader))return E::Read;
         bool same=ap01CheckManifestPackage(e,reader)==E::Ok;

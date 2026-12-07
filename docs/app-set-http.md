@@ -66,6 +66,8 @@ App 更新在首次健康回报后确认并开放写入。启动失败或上次�
 
 已绑定平台提供者时 `runtime_reporting=true`，`runtime.boot_state` 为 pending / started / partial_failed / failed；`complete` 仅在整个集合成功启动时为 true。`runtime.running` 按依赖启动顺序列出成功返回 start 的 App，包含 index、app_id、version、digest 和最近健康值。健康尚未采样时 health 为 null；sampled_at、health_state、fault 来自驻留监督器，HTTP 不调用 App。失败的 start 可能留下资源，partial_failed 不表示已卸载或其线程已停止。
 
+从 ABI 3 固件升级后，ABI 4 维护服务可以读取旧集合的 AMF 元数据，并用原摘要和序号作为更新前置条件。通过完整集合更新上传重新构建的 ABI 4 包。候选清单、包校验和启动仍要求当前 ABI。试启动通过健康确认后，维护服务再清理旧安装包，App 私有数据目录继续保留。候选启动失败时，维护服务保留旧集合记录并允许重试更新。
+
 `runtime.manifest/version` 来自 UI 已发布、此后不可变的加载器选择；不是持久日志候选摘要。部分启动也带该选择摘要，但 complete=false，只列成功前缀。预检失败/尚未启动时不提供选择摘要；初始空集合成功时列表为空、版本为 0。顶部 candidate_manifest/candidate_version 仍描述更新事务，客户端必须分别核对。
 
 读取方仅在 acquire 观察到终止启动结果后读取加载器元数据；UI 执行器在结果发布后不再修改这些字段。宿主验证完整双包、文件预检失败、第二个 App start 失败只报告一个成功 App，以及服务返回的运行集合与事务候选不同。

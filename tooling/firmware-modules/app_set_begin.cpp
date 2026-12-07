@@ -7,7 +7,8 @@ R ap01PlanSetBegin(const Ap01SetJournal &journal,const Ap01Manifest *old,const A
     uint64_t maintenanceReserve,Ap01SetRecord &plan){
     plan={};
     if(!journal.writable())return R::Unknown;
-    if(!transaction||!mac||!principal||candidate.count>8||(old&&old->count>8))return R::Invalid;
+    if(!transaction||!mac||!principal||candidate.abi_version!=AP01_APP_ABI_VERSION||
+       candidate.count>8||(old&&old->count>8))return R::Invalid;
     unsigned length=0;while(length<65&&principal[length]){unsigned char c=principal[length++];if(c<33||c>126)return R::Invalid;}
     if(!length||length>64)return R::Invalid;
     Ap01SetRecord next{};next.sequence=1;
@@ -15,7 +16,7 @@ R ap01PlanSetBegin(const Ap01SetJournal &journal,const Ap01Manifest *old,const A
     if(old){next.oldVersion=old->sequence;memcpy(next.oldDigest,old->digest,32);}
     next.newVersion=candidate.sequence;memcpy(next.newDigest,candidate.digest,32);
     for(unsigned i=0;i<candidate.count;++i){const auto &entry=candidate.entries[i];bool unchanged=false;
-        if(old)for(unsigned j=0;j<old->count;++j)if(!strcmp(entry.id,old->entries[j].id)){
+        if(old&&old->abi_version==candidate.abi_version)for(unsigned j=0;j<old->count;++j)if(!strcmp(entry.id,old->entries[j].id)){
             unchanged=!memcmp(entry.digest,old->entries[j].digest,32);break;
         }
         if(!unchanged){next.changedMask|=uint8_t(1u<<i);next.changedBytes+=entry.package_bytes;}
@@ -47,9 +48,9 @@ R ap01PlanSetBegin(const Ap01SetJournal &journal,const Ap01Manifest *old,const A
 }
 
 Ap01ManifestPublishResult ap01PublishManifest(const Ap01VfsOps &io,const AppPackageReader &input,
-    const Ap01ManifestLimits &limits,Ap01Manifest &validated){
+    const Ap01ManifestLimits &limits,Ap01Manifest &validated,Ap01ManifestUse use){
     using Result=Ap01ManifestPublishResult;
-    if(ap01ReadManifest(input,limits,validated)!=Ap01ManifestError::Ok)return Result::Invalid;
+    if(ap01ReadManifest(input,limits,validated,use)!=Ap01ManifestError::Ok)return Result::Invalid;
     if(!io.exists||!io.open||!io.close||!io.size||!io.read||!io.write||!io.rename)return Result::Storage;
     char final[112]="/resource/app-store/manifests/",temporary[112];
     constexpr unsigned prefix=sizeof("/resource/app-store/manifests/")-1;const char *hex="0123456789abcdef";
@@ -98,7 +99,7 @@ Ap01SetBeginResult ap01BeginSet(Ap01SetJournal &journal,const Ap01VfsOps &io,con
     std::unique_ptr<Ap01Manifest> previous;
     if(old){
         previous.reset(new(std::nothrow) Ap01Manifest);if(!previous)return R::Invalid;
-        if(ap01ReadManifest(*old,limits,*previous)!=Ap01ManifestError::Ok)return R::Invalid;
+        if(ap01ReadManifest(*old,limits,*previous,Ap01ManifestUse::StoredMetadata)!=Ap01ManifestError::Ok)return R::Invalid;
     }
     auto result=ap01PlanSetBegin(journal,previous.get(),validated,transaction,mac,principal,UINT64_MAX,0,plan);
     if(result!=R::New)return result;
@@ -110,7 +111,7 @@ Ap01SetBeginResult ap01BeginSet(Ap01SetJournal &journal,const Ap01VfsOps &io,con
     const char *directories[]={"/resource/app-store","/resource/app-store/manifests","/resource/app-store/packages","/resource/app-store/incoming"};
     for(auto path:directories){int exists=io.exists(io.context,path);if(exists<0)return R::Storage;
         if(!exists&&io.mkdir(io.context,path))return R::Unknown;}
-    if(old){auto published=ap01PublishManifest(io,*old,limits,*previous);
+    if(old){auto published=ap01PublishManifest(io,*old,limits,*previous,Ap01ManifestUse::StoredMetadata);
         if(published!=Ap01ManifestPublishResult::Ok)return published==Ap01ManifestPublishResult::Unknown?R::Unknown:R::Storage;}
     auto published=ap01PublishManifest(io,candidate,limits,validated);
     if(published!=Ap01ManifestPublishResult::Ok)return published==Ap01ManifestPublishResult::Unknown?R::Unknown:R::Storage;

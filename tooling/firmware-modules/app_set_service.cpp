@@ -30,14 +30,15 @@ bool Ap01SetService::readManifest(std::unique_ptr<ManifestFile> &out,const uint8
         int got=io.read(io.context,fd,out->bytes+at,n);if(got<=0||uint32_t(got)>n)okay=false;else at+=uint32_t(got);}
     if(io.close(io.context,fd))okay=false;
     out->size=at;
-    okay=okay&&ap01ReadManifest(out->reader(),limits,out->parsed)==Ap01ManifestError::Ok&&
+    okay=okay&&ap01ReadManifest(out->reader(),limits,out->parsed,Ap01ManifestUse::StoredMetadata)==Ap01ManifestError::Ok&&
         out->parsed.sequence==version&&!memcmp(out->parsed.digest,digest,32);
     if(!okay)out.reset();
     return okay;
 }
 bool Ap01SetService::hydrate(){
     const auto *r=journal.current();if(!r)return false;
-    if(!readManifest(previous,r->oldDigest,r->oldVersion)||!readManifest(candidate,r->newDigest,r->newVersion))return false;
+    if(!readManifest(previous,r->oldDigest,r->oldVersion)||!readManifest(candidate,r->newDigest,r->newVersion)||
+       !candidate||candidate->parsed.abi_version!=AP01_APP_ABI_VERSION)return false;
     if(!download)download.reset(new(std::nothrow) Ap01SetDownload(io,journal,candidate->parsed));
     return bool(download);
 }

@@ -13,6 +13,7 @@ struct Ap01Manifest {
     uint64_t sequence=0;uint32_t count=0;uint8_t digest[32]={};
     Ap01ManifestEntry entries[AP01_MANIFEST_APPS]{};
     uint8_t order[AP01_MANIFEST_APPS]{};
+    uint32_t abi_version=AP01_APP_ABI_VERSION;
 };
 struct Ap01ManifestLimits {
     uint32_t apps;uint64_t package_bytes,image_bytes,heap_bytes,stack_bytes;
@@ -21,8 +22,11 @@ struct Ap01ManifestLimits {
     uint64_t ram_bytes,resident_bytes;
 };
 enum class Ap01ManifestError {Ok,Read,Header,Identity,Integrity,Order,Resource,Dependency,Package};
+enum class Ap01ManifestUse {Current,StoredMetadata};
 // Reader immutable throughout. Output is usable only on Ok. No allocation/start.
-Ap01ManifestError ap01ReadManifest(const AppPackageReader &,const Ap01ManifestLimits &,Ap01Manifest &);
+// StoredMetadata permits the ABI 3 layout for journaled identities and cleanup.
+Ap01ManifestError ap01ReadManifest(const AppPackageReader &,const Ap01ManifestLimits &,Ap01Manifest &,
+                                 Ap01ManifestUse=Ap01ManifestUse::Current);
 // Validate every APP_PACKAGE before any executable reservation/start. Open callback returns
 // an immutable reader for the requested digest; close always follows a successful open.
 struct Ap01ManifestPackages {

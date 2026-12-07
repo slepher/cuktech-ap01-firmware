@@ -475,6 +475,99 @@ static AppPackageReader bytesReader(std::vector<uint8_t> &bytes){return {&bytes,
     auto &b=*(std::vector<uint8_t>*)p;if(at>b.size()||n>b.size()-at)return false;memcpy(out,b.data()+at,n);return true;}};}
 static std::string digestPath(const char *prefix,const uint8_t *digest,const char *suffix){std::string path=prefix;const char *hex="0123456789abcdef";
     for(unsigned i=0;i<32;++i){path+=hex[digest[i]>>4];path+=hex[digest[i]&15];}return path+suffix;}
+static void upgradeLegacyCollection(const char *appPath,const char *manifestPath,const char *peerPath){
+    const Ap01ManifestLimits limits{8,1u<<24,1u<<24,1u<<24,1u<<24,32,256,127,1u<<28,0};
+    auto current=loadBytes(manifestPath);
+    std::vector<uint8_t> packages[]={loadBytes(appPath),loadBytes(peerPath)};
+    auto seal=[](std::vector<uint8_t> &bytes,unsigned offset){
+        uint8_t digest[32];memset(bytes.data()+offset,0,32);
+        syncSha256(bytes.data(),bytes.size(),digest);memcpy(bytes.data()+offset,digest,32);
+    };
+    auto legacyPackage=packages[0];legacyPackage[24]=3;seal(legacyPackage,192);
+    auto legacy=current;legacy.resize(64+160);
+    legacy[8]=224;legacy[9]=0;legacy[12]=1;legacy[16]=8;legacy[24]=0;legacy[64+144]=3;
+    memcpy(legacy.data()+64+64,legacyPackage.data()+192,32);seal(legacy,32);
+    auto badCandidate=current;badCandidate[64+144]=3;seal(badCandidate,32);
+    Ap01Manifest metadata{};
+    CHECK(ap01ReadManifest(bytesReader(legacy),limits,metadata)==Ap01ManifestError::Header);
+    CHECK(ap01ReadManifest(bytesReader(badCandidate),limits,metadata,Ap01ManifestUse::StoredMetadata)==Ap01ManifestError::Header);
+    badCandidate[64+160+144]=3;seal(badCandidate,32);
+    CHECK(ap01ReadManifest(bytesReader(legacy),limits,metadata,Ap01ManifestUse::StoredMetadata)==Ap01ManifestError::Ok);
+    CHECK(metadata.abi_version==3&&metadata.sequence==8&&metadata.count==1);
+
+    for(bool healthy:{false,true}){
+        Disk disk;disk.cut=1024;
+        const auto oldManifest=digestPath("/resource/app-store/manifests/",metadata.digest,".amf");
+        const auto oldPackage=digestPath("/resource/app-store/packages/",metadata.entries[0].digest,".apx");
+        const auto business="/resource/codex-status/identity.json";
+        disk.files[oldManifest]=legacy;disk.files[oldPackage]=legacyPackage;disk.files[business]={1,2,3};
+        auto record=initial();
+        record.phase=P::Succeeded;record.trialStarts=1;record.trialBoot=10;
+        record.changedMask=record.readyMask=1;record.changedBytes=record.received[0]=legacyPackage.size();
+        record.newVersion=metadata.sequence;memcpy(record.newDigest,metadata.digest,32);
+        install(disk,0,record);
+        Ap01SetJournal journal(disk.ops(),mac);CHECK(journal.load()==R::Ok);
+        Ap01AppSetFiles files(disk.ops());
+        CHECK(files.stage(oldManifest.c_str(),metadata.digest,limits,1u<<24)==Ap01SetFilesResult::Manifest);
+        Ap01AppWriteGate gate;Ap01AppReboot reboot;
+        Ap01SetService service(disk.ops(),journal,gate,reboot,limits,mac,11,4096);
+        Ap01HttpRequest req{};req.deviceMac="010203040506";req.contentType="application/octet-stream";
+        req.requestId="02000000000000000000000000000000";
+        auto send=[&](Ap01SetService &target,const char *method,const char *path){
+            req.method=method;req.path=path;return target.handle(req,"owner",100).status;
+        };
+        std::vector<uint8_t> begin(64+current.size());
+        memcpy(begin.data(),"ASB\0",4);begin[4]=1;begin[6]=64;memcpy(begin.data()+8,metadata.digest,32);begin[40]=8;
+        for(unsigned i=0;i<4;++i)begin[48+i]=uint8_t(current.size()>>(8*i));
+        req.body=begin.data();req.length=begin.size();
+        memcpy(begin.data()+64,badCandidate.data(),badCandidate.size());
+        CHECK(send(service,"POST","/api/app/update/begin")==409&&journal.current()->phase==P::Succeeded);
+        memcpy(begin.data()+64,current.data(),current.size());
+        CHECK(send(service,"POST","/api/app/update/begin")==200&&journal.current()->changedMask==3);
+        CHECK(disk.files.count(oldPackage));
+
+        // A fresh service must recover the previous ABI 3 and candidate ABI 4 from disk.
+        Ap01SetService resumed(disk.ops(),journal,gate,reboot,limits,mac,11,4096);
+        for(unsigned i=0;i<2;++i){
+            std::string route="/api/app/package/"+std::to_string(i);
+            auto &payload=packages[i];
+            for(uint32_t at=0;at<payload.size();at+=1024){
+                req.body=payload.data()+at;req.length=std::min(size_t(1024),payload.size()-at);
+                uint8_t digest[32];syncSha256(req.body,req.length,digest);
+                auto offset=std::to_string(at),hash=digestPath("",digest,"");
+                req.offset=offset.c_str();req.chunkSha256=hash.c_str();
+                CHECK(send(resumed,"PUT",(route+"/chunk").c_str())==200);
+            }
+            req.body=nullptr;req.length=0;req.offset=req.chunkSha256="";
+            CHECK(send(resumed,"POST",(route+"/ready").c_str())==200);
+        }
+        CHECK(send(resumed,"POST","/api/app/update/commit")==202);
+        CHECK(journal.current()->phase==P::SwitchPending&&disk.files.count(oldPackage));
+        Ap01SetSelector trial(journal,12);
+        struct Boot {Ap01AppSetFiles &files;const Ap01ManifestLimits &limits;} boot{files,limits};
+        auto selected=trial.select(&boot,[](void *p,const uint8_t *digest,uint64_t version){
+            auto &b=*static_cast<Boot *>(p);auto path=digestPath("/resource/app-store/manifests/",digest,".amf");
+            return b.files.stage(path.c_str(),digest,b.limits,1u<<24)==Ap01SetFilesResult::Ready&&b.files.version()==version;
+        });
+        CHECK(selected.mode==Ap01SetBootMode::Trial);
+        trial.beginObservation(0);
+        CHECK(trial.observe(0,healthy,!healthy)==(healthy?Ap01SetHealthDecision::Approved:Ap01SetHealthDecision::Maintenance));
+        Ap01SetService cleaner(disk.ops(),journal,gate,reboot,limits,mac,12,4096);
+        cleaner.tick(200);
+        CHECK(journal.current()->phase==(healthy?P::Succeeded:P::RecoveryRequired)&&!journal.current()->cleanupPending);
+        CHECK(bool(disk.files.count(oldPackage))!=healthy);
+        CHECK(disk.files.count(oldManifest)&&disk.files[business]==std::vector<uint8_t>({1,2,3}));
+        for(const auto &payload:packages){
+            auto path=digestPath("/resource/app-store/packages/",payload.data()+192,".apx");
+            CHECK(bool(disk.files.count(path))==healthy);
+        }
+        if(!healthy){
+            req.requestId="03000000000000000000000000000000";req.body=begin.data();req.length=begin.size();
+            CHECK(send(cleaner,"POST","/api/app/update/begin")==200&&journal.current()->phase==P::Receiving);
+        }
+        CHECK(!disk.handles);
+    }
+}
 static void fullTransactions(const char *appPath,const char *manifestPath,const char *peerPath){
     using B=Ap01SetBeginResult;using D=Ap01SetDownloadResult;using C=Ap01SetCommitResult;using M=Ap01SetBootMode;
     auto original=loadBytes(manifestPath);std::vector<uint8_t> originals[2]={loadBytes(appPath),loadBytes(peerPath)};
@@ -873,4 +966,4 @@ static int httpPeer(){
     }
     return 0;
 }
-int main(int argc,char **argv){if(argc==2&&!strcmp(argv[1],"--http-peer"))return httpPeer();CHECK(argc==4);httpParsing();runtimeReporting();httpService(argv[1],argv[2],argv[3]);fullTransactions(argv[1],argv[2],argv[3]);cleanup();cancellation();publication(argv[1]);manifestPublication(argv[2]);beginPlanning();codec();torn();recovery();corrupt();selection();observation();rebootScheduling();downloads();printf("AUT: %u checks; journal faults, publication, begin/commit/cancel/cleanup, single/batch success and failure containment passed\n",checks);}
+int main(int argc,char **argv){if(argc==2&&!strcmp(argv[1],"--http-peer"))return httpPeer();CHECK(argc==4);httpParsing();runtimeReporting();httpService(argv[1],argv[2],argv[3]);fullTransactions(argv[1],argv[2],argv[3]);upgradeLegacyCollection(argv[1],argv[2],argv[3]);cleanup();cancellation();publication(argv[1]);manifestPublication(argv[2]);beginPlanning();codec();torn();recovery();corrupt();selection();observation();rebootScheduling();downloads();printf("AUT: %u checks; journal faults, publication, begin/commit/cancel/cleanup, ABI migration, single/batch success and failure containment passed\n",checks);}
