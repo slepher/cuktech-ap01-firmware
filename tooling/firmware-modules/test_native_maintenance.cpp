@@ -1,6 +1,7 @@
 // Host ASan/UBSan only. Uses a complete real candidate as the stream fixture;
 // flash callbacks are a private byte array, never a physical device.
 #include "native_maintenance.h"
+#include "native_version.h"
 #include "network_log.h"
 #ifndef AP01_MAINTENANCE_ONLY_TEST
 #include "http.h"
@@ -154,7 +155,7 @@ void unboundMaintenance(const std::string &folder,const std::string &image,Disk 
         assert(maintenance.handle(request("GET","/api/diagnostic/versions",{},""),1).status==401);
         assert(maintenance.handle(request("POST","/api/diagnostic/knob",{},""),1).status==401);
         auto versions=maintenance.handle(request("GET","/api/diagnostic/versions",{},disk.code),1);
-        assert(versions.status==200 && strstr(versions.bytes.c_str(),"\"modified_version\":\"0.1.4\""));
+        assert(versions.status==200 && strstr(versions.bytes.c_str(),"\"modified_version\":\"" AP01_MODIFIED_ROM_VERSION "\""));
         assert(strstr(versions.bytes.c_str(),"\"supports_app\":false") && strstr(versions.bytes.c_str(),"\"apps\":[]"));
         disk.denyLock=true;
         assert(maintenance.handle(request("GET","/health",{},disk.code),1).status==200);

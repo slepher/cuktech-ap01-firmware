@@ -89,7 +89,12 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$RELEASE_TAG" "dist/ap01-0055-base-${ROM_VERSION}.bin" "dist/ap01-0055-app-platform-${ROM_VERSION}.bin" dist/SHA256SUMS --verify-tag --title "$RELEASE_TAG" --generate-notes --notes '基于原厂 1.0.2_0055，包含无 App 基版和 ABI 4 App 加载平台。安装与恢复操作见仓库 docs/flashing.md。'
+          notes='基于原厂 1.0.2_0055，包含无 App 基版和 ABI 4 App 加载平台。安装与恢复操作见仓库 docs/flashing.md。'
+          notes_file="docs/releases/${RELEASE_TAG}.md"
+          if [[ -f "$notes_file" ]]; then
+            notes=$(cat "$notes_file")
+          fi
+          gh release create "$RELEASE_TAG" "dist/ap01-0055-base-${ROM_VERSION}.bin" "dist/ap01-0055-app-platform-${ROM_VERSION}.bin" dist/SHA256SUMS --verify-tag --title "$RELEASE_TAG" --generate-notes --notes "$notes"
 
   archive-release:
     if: github.event_name == 'workflow_dispatch'

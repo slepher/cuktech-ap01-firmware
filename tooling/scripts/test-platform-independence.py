@@ -25,7 +25,8 @@ def main():
         shutil.copytree(ROOT / directory, isolated / directory)
     scripts = isolated / 'tooling/scripts'
     scripts.mkdir(parents=True)
-    for name in ('build-firmware.py', 'native_build.py', 'rom_target.py', 'build-native-app-rom.py', 'test-firmware.py', 'test-rom-target.py'):
+    for name in ('build-firmware.py', 'native_build.py', 'rom_target.py', 'app_package.py',
+                 'build-native-app-rom.py', 'test-firmware.py', 'test-rom-target.py'):
         shutil.copyfile(ROOT / 'tooling/scripts' / name, scripts / name)
     original = isolated / 'roms/0055/ap01-1.0.2_0055.bin'
     original.parent.mkdir(parents=True)
