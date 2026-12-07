@@ -68,8 +68,7 @@ static void setFont(void *obj,const void *font){((Widget *)obj)->font=font;}
 static void noColor(void *,uint32_t){}
 static void setText(void *obj,const char *value) {
     auto *w=(Widget *)obj;
-    for(const unsigned char *c=(const unsigned char *)value;*c;++c)
-        if(*c>=0x80)assert(w->font==ap01UpdateProgressFont());
+    if(*value)assert(w->font==ap01UpdateProgressFont());
     assert(strlen(value)<sizeof(w->text));strcpy(w->text,value);
     if((w->data[0x5c]&0xf)==1)++drawnNames;
 }
@@ -149,6 +148,9 @@ static void updateProgress() {
     Ap01UpdateProgress progress;ap01_window w{};
     w.win=&browser;browser.data[0x4c]=1;
     w.update_progress=&progress;
+    auto *appLabel=(Widget *)ap01_lvgl.label(&display,"TOTAL / USB-A",0,0);
+    assert(appLabel&&appLabel->font==ap01UpdateProgressFont());
+    deleteWidget(appLabel);
     progress.publish(Kind::Rom,Phase::Uploading,"rom");
     pollUpdate(w,false,true);
     pollUpdate(w,true,false);
@@ -210,6 +212,15 @@ static void updateProgress() {
     progress.publish(Kind::App,Phase::Uploading,"app","b.apx",1,5,2,3);
     pollUpdate(w,true,true);
     assert(wakes==3&&!strcmp(((Widget *)view.name)->text,"b.apx")&&!strcmp(((Widget *)view.detail)->text,"20%    2/3"));
+    auto *uploadRoot=(Widget *)view.root;
+    key=0x13;send(&browser,w,0x11);
+    activePage=0;pollUpdate(w,true,true);
+    progress.publish(Kind::App,Phase::Uploading,"app",nullptr,3,5,2,3);
+    pollUpdate(w,true,true);
+    assert(view.visible&&view.page==&otherPage&&view.root==uploadRoot&&wakes==3);
+    key=0x14;send(&browser,w,0x11);
+    activePage=1;pollUpdate(w,true,true);
+    assert(!uploadRoot->hidden&&!strcmp(((Widget *)view.detail)->text,"60%    2/3"));
     progress.publish(Kind::App,Phase::Succeeded,"app",nullptr,0,0,0,3);
     pollUpdate(w,true,true);
     assert(wakes==4&&!strcmp(((Widget *)view.phase)->text,"更新成功")&&
@@ -246,6 +257,18 @@ static void updateProgress() {
     assert(!view.visible&&forwarded.size()==before);
     send(&browser,w,0x11);
     assert(forwarded.size()==before+1);
+
+    progress.publish(Kind::Rom,Phase::Cancelled,"second");pollUpdate(w,true,true);
+    assert(view.visible&&!strcmp(((Widget *)view.phase)->text,"已取消"));
+    before=forwarded.size();
+    key=0x13;send(&browser,w,0x11);
+    assert(!view.visible&&((Widget *)view.root)->hidden&&forwarded.size()==before+1);
+    activePage=0;pollUpdate(w,true,true);
+    key=0x14;send(&browser,w,0x11);
+    activePage=1;pollUpdate(w,true,true);
+    assert(!view.visible&&((Widget *)view.root)->hidden&&forwarded.size()==before+2);
+    progress.publish(Kind::Rom,Phase::Uploading,"third");pollUpdate(w,true,true);
+    assert(view.visible&&!strcmp(((Widget *)view.phase)->text,"正在上传"));
     assert(ap01_window_unbind(&w)&&display.children.empty()&&otherPage.children.empty());
 }
 int main() {

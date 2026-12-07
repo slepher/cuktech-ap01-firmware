@@ -59,8 +59,10 @@ static void text_color(void *obj,uint32_t color){ROM(AP01_ROM_ADDR(0xa019d0e6),v
 static void text_font(void *obj,const void *font){ROM(AP01_ROM_ADDR(0xa019d0ae),void (*)(void *,const void *))(obj,font);}
 static void *label(void *parent,const char *text,int x,int y) {
     void *obj=ROM(AP01_ROM_ADDR(0xa009090e),void *(*)(void *))(parent);if(!obj)return nullptr;
+    // set_text measures glyphs synchronously. The old 0055 face has a
+    // self-referencing fallback and lacks printable glyphs such as L and /.
+    text_font(obj,ap01UpdateProgressFont());
     ROM(AP01_ROM_ADDR(0xa0091b3a),void (*)(void *,const char *))(obj,text);
-    ROM(AP01_ROM_ADDR(0xa019d0ae),void (*)(void *,const void *))(obj,(const void *)AP01_ROM_ADDR(0xa02549f4));
     ROM(AP01_ROM_ADDR(0xa019d0ca),void (*)(void *,unsigned))(obj,0);
     ROM(AP01_ROM_ADDR(0xa019d0e6),void (*)(void *,uint32_t))(obj,0xffffff);
     align(obj,1,x,y);return obj;
@@ -179,6 +181,7 @@ extern "C" void ap01_window_unmount(ap01_screen_slot *slots,ap01_page *pages,uns
 namespace {
 struct UpdateView {
     Ap01UpdateProgress *progress=nullptr;
+    Ap01UpdateKind displayKind=Ap01UpdateKind::Rom;
     Ap01UpdatePhase displayPhase=Ap01UpdatePhase::Idle;
     void *root=nullptr,*title=nullptr,*phase=nullptr,*name=nullptr,*detail=nullptr;
     void *track=nullptr,*fill=nullptr,*page=nullptr;
@@ -229,13 +232,8 @@ void updateViewDelete(void *e) {
 }
 
 void *updateLabel(void *root,const char *value,int y,uint32_t color) {
-    // set_text can synchronously measure glyphs. The stock label face has a
-    // self-referencing fallback in 0055 and lacks the Chinese update strings.
-    void *obj=label(root,"",24,y);
-    if(obj){
-        text_font(obj,ap01UpdateProgressFont());text_color(obj,color);
-        if(*value)text(obj,value);
-    }
+    void *obj=label(root,value,24,y);
+    if(obj)text_color(obj,color);
     return obj;
 }
 
@@ -280,6 +278,7 @@ bool mountUpdateView(UpdateView &view,void *page) {
 
 void showUpdate(UpdateView &view,const Ap01UpdateSnapshot &snapshot,bool rebuild) {
     auto phase=snapshot.phase;
+    view.displayKind=snapshot.kind;
     view.displayPhase=phase;
     bool uninstall=snapshot.kind==Ap01UpdateKind::Uninstall;
     bool app=snapshot.kind!=Ap01UpdateKind::Rom;
@@ -338,9 +337,10 @@ void pollUpdate(ap01_window &w,bool available,bool idle) {
         if(view&&view->visible&&!view->covered){hide(view->root,1);view->covered=true;}
         return;
     }
-    // A slide can reverse before settling. Retire this notice only once
-    // the browser is idle on another page, even if progress has not changed.
-    if(view&&view->visible&&view->page&&w.win&&idle) {
+    // App transfers stay attached to their page so returning shows the latest
+    // progress. Other notices retire once the browser settles on another page.
+    bool appTransfer=view&&view->displayKind==Ap01UpdateKind::App&&view->displayPhase==Ap01UpdatePhase::Uploading;
+    if(view&&!appTransfer&&view->visible&&view->page&&w.win&&idle) {
         void *active=ap01_window_child(&w,ap01_window_active(&w));
         if(active&&active!=view->page) {
             ap01BootEvent(Ap01BootEvent::Notice,(ap01_window_active(&w)&255)|(unsigned(view->displayPhase)<<8)|(2u<<16));
@@ -390,7 +390,9 @@ bool consumeUpdateButton(ap01_window &w,void *e) {
     auto *view=(UpdateView *)w.update_view;
     if(!view)return false;
     unsigned code=ap01_event_code(e);
-    bool confirm=code==0x11&&ap01_event_key(e)==10;
+    unsigned key=code==0x11?ap01_event_key(e):0;
+    bool confirm=key==10;
+    bool leavingCancelled=view->displayPhase==Ap01UpdatePhase::Cancelled&&(key==0x13||key==0x14);
     if(code==1) {
         // A new physical press always starts a distinct gesture.
         view->consumedDown=view->consumedConfirm=view->awaitingConfirm=false;
@@ -405,13 +407,14 @@ bool consumeUpdateButton(ap01_window &w,void *e) {
         view->awaitingConfirm=false;
         if(confirm)return true;
     }
-    if((code!=1&&!confirm)||!view->visible||view->covered||!w.win||
-       !ap01_window_idle(&w)||ap01_window_child(&w,ap01_window_active(&w))!=view->page)return false;
+    if((code!=1&&!confirm&&!leavingCancelled)||!view->visible||view->covered||!w.win||
+       (!leavingCancelled&&!ap01_window_idle(&w))||
+       ap01_window_child(&w,ap01_window_active(&w))!=view->page)return false;
     ap01BootEvent(Ap01BootEvent::Notice,(ap01_window_active(&w)&255)|(unsigned(view->displayPhase)<<8)|(3u<<16));
     view->consumedDown=code==1;
     hide(view->root,1);
     view->visible=false;
-    return true;
+    return !leavingCancelled; // Dismiss the result and let the stock browser handle rotation.
 }
 }
 
