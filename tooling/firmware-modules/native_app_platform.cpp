@@ -28,6 +28,12 @@ bool charge(std::atomic<uint32_t> &used,uint32_t amount,uint32_t limit){
     while(!used.compare_exchange_weak(previous,previous+amount,std::memory_order_acq_rel));
     return true;
 }
+// Collection pages are navigated by the resident host. Apps can update their
+// own content or handle input while focused, but cannot start a window slide.
+const ap01_host_api collectionScreens={
+    ap01_host_replace,ap01_host_find,
+    [](ap01_screen_app *,const char *,unsigned,uint32_t){return int(AP01_HOST_BUSY);},
+    ap01_host_enter_ready,ap01_host_is_visible};
 }
 bool Ap01NativeAppPlatform::clock(void *,uint64_t *out){return out&&ap01_native::monotonicMs(*out);}
 bool Ap01NativeAppPlatform::yield(void *){ap01_native::pause(1);return true;}
@@ -104,6 +110,7 @@ Ap01NativeAppPlatform::Ap01NativeAppPlatform(uint64_t boot,const Ap01BootPort &b
         ap01_window_awake,ap01_window_idle,ap01_window_overlay,ap01_window_activity,ap01_window_wake,
         ap01_event_code,ap01_event_key,ap01_event_context,ap01_event_target};
     if(shared->capacity>1){
+        api.ui.screens=&collectionScreens;
         api.ui.poll=[](ap01_screen_host *,uint32_t){};api.ui.blocked=Ap01NativeAppShared::blocked;
         api.ui.cancel=[](ap01_screen_host *){};api.ui.button=[](ap01_screen_host *,int,uint32_t){};
         api.ui.rotate=[](ap01_screen_host *,int,uint32_t){return 1;};api.ui.short_press=[](ap01_screen_host *){return 1;};
@@ -124,6 +131,14 @@ bool Ap01NativeAppShared::bindWindow(void *root,void (*stock)(void *)){
     window.update_progress=&services.progress;
     auto port=ap01_window_port(&window);
     if(ap01_host_init(&host,&port,apps,0)!=AP01_HOST_OK||!ap01_window_bind(&window))return false;
+    host.stock_turn=[](void *p,int direction){
+        auto &w=*static_cast<ap01_window *>(p);
+        auto &s=*static_cast<Ap01NativeAppShared *>(w.context);
+        Ap01KnobSnapshot snapshot;
+        s.replayingStockTurn=true;
+        (void)ap01WindowKnob(w,direction>0?Ap01KnobAction::Left:Ap01KnobAction::Right,snapshot);
+        s.replayingStockTurn=false;
+    };
     for(unsigned i=0;i<count;++i){auto &app=*contexts[i];app.refreshWindow();
         if(app.loader.entered()&&app.loader.event(3,nullptr,0)!=AP01_APP_OK){ap01_window_detach(&window);return false;}}
     windowPresent.store(true,std::memory_order_release);return true;
@@ -139,15 +154,27 @@ void Ap01NativeAppShared::blocked(ap01_screen_host *h,int blocked){
     auto *w=(ap01_window *)h->port.context;auto *s=(Ap01NativeAppShared *)w->context;
     if(s&&s->dispatch)s->dispatch->uiBlocked=blocked!=0;
 }
+bool Ap01NativeAppShared::interactionBlocked(){
+    auto *slot=ap01_host_current(&host);
+    if(!slot||!slot->desc.input)return false;
+    for(unsigned i=0;i<count;++i){
+        auto &app=*contexts[i];
+        if(app.uiBlocked&&ap01_host_find(&apps[app.registryIndex],slot->id)==slot)return true;
+    }
+    return false;
+}
 void Ap01NativeAppShared::poll(void *p){
     auto &s=*(Ap01NativeAppShared *)p;s.heartbeat.store(uint32_t(ap01_native::nowMs()),std::memory_order_release);
     if(s.pollHook&&s.window.win)s.pollHook(s.pollContext,false);
-    bool maintenanceBusy=s.services.busy(),appBlocked=false;
-    bool blocked=maintenanceBusy;
-    for(unsigned i=0;i<s.count;++i){s.dispatch=s.contexts[i];Ap01NativeAppPlatform::tick(s.dispatch);appBlocked|=s.dispatch->uiBlocked;}
+    bool maintenanceBusy=s.services.busy();
+    for(unsigned i=0;i<s.count;++i){s.dispatch=s.contexts[i];Ap01NativeAppPlatform::tick(s.dispatch);}
     s.dispatch=nullptr;
-    blocked|=appBlocked;
-    if(s.capacity>1){ap01_host_set_blocked(&s.host,blocked);ap01_host_poll(&s.host,uint32_t(ap01_native::nowMs()));}
+    bool appBlocked=s.capacity>1&&s.interactionBlocked();
+    if(s.capacity>1){
+        if(appBlocked)s.host.locked=0;
+        ap01_host_set_blocked(&s.host,maintenanceBusy);
+        ap01_host_poll(&s.host,uint32_t(ap01_native::nowMs()));
+    }
 #ifdef __riscv
     if(s.services.bootTracing()) {
         unsigned state=(s.host.phase&255u)|((s.host.blocked!=0)<<8)|(maintenanceBusy<<9)|
@@ -159,31 +186,39 @@ void Ap01NativeAppShared::poll(void *p){
 }
 void Ap01NativeAppShared::event(void *p,void *e){
     auto &s=*(Ap01NativeAppShared *)p;unsigned code=ap01_event_code(e);
+    unsigned key=code==0x11?ap01_event_key(e):0;
     bool deleting=code==0x29&&ap01_event_target(e)==s.window.win;
     if(s.capacity>1&&(code==1||code==0xb))ap01_host_button(&s.host,code==1,uint32_t(ap01_native::nowMs()));
     auto stock=[&](){
         bool trace=code==0x11&&s.window.win&&ap01BootTracing(s.window.services);
         unsigned before=trace?ap01_window_active(&s.window):0;
-        unsigned key=trace?ap01_event_key(e):0;
         s.window.stock(e);
         if(trace&&s.window.win&&(key==0x13||key==0x14||key==10))
             ap01BootEvent(Ap01BootEvent::StockKey,(before&255)|((ap01_window_active(&s.window)&255)<<8)|(key<<16));
     };
+    if(s.replayingStockTurn&&(key==0x13||key==0x14)){if(s.window.stock)stock();return;}
     bool delivered=false;
-    for(unsigned i=0;i<s.count;++i){auto &app=*s.contexts[i];s.dispatch=&app;if(app.appEvent){app.appEvent(app.appInstance,e);delivered=true;}}
+    // Navigation keys reach an App only through its page input callback.
+    if(s.capacity==1||(key!=0x13&&key!=0x14&&key!=10)){
+        for(unsigned i=0;i<s.count;++i){auto &app=*s.contexts[i];s.dispatch=&app;if(app.appEvent){app.appEvent(app.appInstance,e);delivered=true;}}
+    }
     s.dispatch=nullptr;
     if(!delivered&&s.capacity==1&&s.window.stock)stock();
     if(deleting){s.windowPresent.store(false,std::memory_order_release);ap01_host_destroy(&s.host);ap01_window_detach(&s.window);
-        for(unsigned i=0;i<s.count;++i){s.contexts[i]->attached=false;s.contexts[i]->appWindow.win=nullptr;}return;}
+        for(unsigned i=0;i<s.count;++i){s.contexts[i]->attached=false;s.contexts[i]->uiBlocked=false;s.contexts[i]->appWindow.win=nullptr;}return;}
     if(s.capacity>1&&code==0x11){
         if(s.services.busy()||s.host.blocked){
             ap01_host_cancel(&s.host);
             if(!ap01_host_current(&s.host)&&s.window.stock)stock();
             return;
         }
-        unsigned key=ap01_event_key(e);int consumed=key==0x13?ap01_host_rotate(&s.host,1,uint32_t(ap01_native::nowMs())):
-            key==0x14?ap01_host_rotate(&s.host,-1,uint32_t(ap01_native::nowMs())):key==10?ap01_host_short(&s.host):0;
-        if(!consumed&&s.window.stock)stock();
+        bool appBlocked=s.interactionBlocked();
+        if(appBlocked)s.host.locked=0;
+        int consumed=key==0x13?ap01_host_rotate(&s.host,1,uint32_t(ap01_native::nowMs())):
+            key==0x14?ap01_host_rotate(&s.host,-1,uint32_t(ap01_native::nowMs())):
+            key==10?(appBlocked||ap01_host_short(&s.host)):0;
+        if(consumed)ap01_window_activity();
+        else if(s.window.stock)stock();
     }else if(!delivered&&s.capacity>1&&s.window.stock)stock();
 }
 void Ap01NativeAppPlatform::tick(void *p){

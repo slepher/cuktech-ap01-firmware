@@ -12,6 +12,7 @@ extern "C" {
 #define AP01_SCREEN_SET_LIMIT 32u
 /* Includes a bounded 5s business HTTP request ahead of frame preparation. */
 #define AP01_SCREEN_PREPARE_TIMEOUT_MS 10000u
+#define AP01_SCREEN_TURN_CAPACITY 128u
 enum { AP01_HOST_OK=0, AP01_HOST_INVALID=-1, AP01_HOST_BUSY=-2,
        AP01_HOST_STALE=-3, AP01_HOST_CAPACITY=-4, AP01_HOST_FAILED=-5 };
 enum { AP01_ENTER_FAILED=-1, AP01_ENTER_PENDING=0, AP01_ENTER_READY=1 };
@@ -64,6 +65,10 @@ struct ap01_screen_host {
     unsigned source_child, target_child, direction;
     uint32_t transition, deadline, input_revision, pressed_at;
     unsigned phase, locked, pressed, escaped,blocked;
+    /* Keep the published host fields above at their existing ABI offsets. */
+    void (*stock_turn)(void *context,int direction);
+    int8_t turn_direction;
+    uint8_t turn_count;
 };
 
 int ap01_host_init(ap01_screen_host *, const ap01_screen_port *, ap01_screen_app *, unsigned);

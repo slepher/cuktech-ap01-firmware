@@ -48,6 +48,8 @@ UI 线程通过 0055 的原厂窗口事件分发器处理它，复用原厂页�
 
 成功响应给出 `page_before`、`page_after`、`visible`、`awake`、`animation_idle` 和 `boot_id`。页面编号是原厂物理索引，`-1` 代表主窗口不存在。成功表示已完成事件分发，异步 App 准备或动画结束后可用 `status` 核对最终页。若 UI 未领取请求，服务器取消该动作并返回 503；若已开始执行但结果未知，返回 504。遇到网络掉线或结果未知时，先查询状态，避免重复触发。
 
+App 边界和 App 页之间的翻页在准备或动画期间最多排队 128 格。同向旋转逐格处理。换向会清掉尚未执行的旧方向输入，并保留新方向的第一格。已开始的动画播完后，宿主从实际到达的页面处理下一格。窗口失效或平台取消导航时清除积压输入。
+
 ```sh
 python3 -B tooling/scripts/diagnostic-client.py --host IP:18080 --token-file CREDENTIAL.json \
   --mac MAC --operation knob --knob-action right

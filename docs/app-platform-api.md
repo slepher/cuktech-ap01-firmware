@@ -35,6 +35,8 @@ RV32 平台表头为 `abi_version=4, struct_bytes=296`。绑定要求 ABI 4 和�
 
 集合共享一个屏幕宿主，每个 App 持有自己的注册槽与页面。平台集中分发输入、阻塞状态和轮询，避免多个 App 重复处理同一输入。
 
+默认旋转由宿主翻页。集合 App 只在当前页的 `input` 回调响应短按并返回 `AP01_FOCUS_LOCK` 后收到方向输入。App 的阻塞请求只作用于自己的当前页交互，会释放旋钮焦点并让旋转恢复默认翻页。集合 App 可以更新页面内容并完成宿主已发起的页面准备，直接调用 `request_switch_to` 会返回 `AP01_HOST_BUSY`。
+
 ## 集合启动与执行内存
 
 平台根据 journal 选择 `/resource/app-store/manifests/<content-digest>.amf`，核对清单身份、版本、包摘要和预算后启动集合。文件读取在 worker 执行，App start/event/health 由 UI 执行器调度。无可启动集合时保留维护服务。

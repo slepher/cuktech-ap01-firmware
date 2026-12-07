@@ -100,18 +100,29 @@ static bool read(void *p,uint32_t at,uint8_t *out,uint32_t n){
 static const Ap01PlatformApi *sharedApi[2]{};
 static ap01_screen_slot sharedSlots[2][1];static ap01_page sharedPages[2][1];
 static unsigned sharedPolls[2]={},sharedTicks[2]={};
+static unsigned sharedRawTurns=0,sharedFocusedTurns=0;
+static bool sharedBlocked[2]={};
 static unsigned sharedIndex(void *p){return p==sharedApi[0]?0:1;}
 static void sharedPoll(void *p,uint32_t){++sharedPolls[sharedIndex(p)];}
 static void sharedTick(void *p){auto *api=(const Ap01PlatformApi *)p;++sharedTicks[sharedIndex(p)];
-    api->ui.poll(api->ui.host,100);api->ui.blocked(api->ui.host,0);}
+    api->ui.poll(api->ui.host,100);api->ui.blocked(api->ui.host,sharedBlocked[sharedIndex(p)]);}
 static void sharedEvent(void *p,void *e){auto *api=(const Ap01PlatformApi *)p;
+    if(api->ui.event_code(e)==0x11&&(api->ui.event_key(e)==0x13||api->ui.event_key(e)==0x14))
+        ++sharedRawTurns;
     api->ui.window->stock(e);api->ui.rotate(api->ui.host,1,100);}
 static int preparePage(void *,ap01_screen_slot *,uint32_t){return AP01_ENTER_READY;}
+static int sharedInput(void *,ap01_screen_slot *,unsigned event){
+    if(event==AP01_INPUT_SHORT)return AP01_FOCUS_LOCK;
+    assert(event==AP01_INPUT_LEFT||event==AP01_INPUT_RIGHT);
+    ++sharedFocusedTurns;
+    return AP01_FOCUS_KEEP;
+}
 static int32_t sharedStart(const Ap01PlatformApi *api,void *context,void **out){
     unsigned i=strcmp(api->private_root,"/resource/codex-status")!=0?1:0;sharedApi[i]=api;
     *out=(void *)api;
     assert(api->ui.attach(context,(void *)api,sharedSlots[i],sharedPages[i],1,sharedPoll,sharedTick,sharedEvent)==0);
-    ap01_screen_desc page{1,sizeof(ap01_screen_desc),"page",nullptr,preparePage,nullptr,nullptr,nullptr,nullptr,1};
+    ap01_screen_desc page{1,sizeof(ap01_screen_desc),"page",nullptr,preparePage,nullptr,nullptr,nullptr,
+                          i?sharedInput:nullptr,1};
     assert(api->ui.screens->replace_screen_set(api->ui.app,api->ui.app->revision,&page,1)==0);
     if(i){Ap01AppBinding b{context,principal,pairing,online};assert(api->bind(context,&b)<0);}
     return 0;
@@ -207,26 +218,48 @@ int main(int argc,char **argv){
             grant.capabilities=view.required_services;grant.pages=1;
             apps[i].reset(new Ap01NativeAppPlatform(resident,backends[i].port(),grant));
             assert(!apps[i]->startMaintenance());assert(apps[i]->boot(reader,limits,view.digest)==R::Started);
+            assert(sharedApi[i]->capabilities==grant.capabilities);
         }
         assert(resident.registered()==2&&ap01Model.maintenanceStarts==1);
         assert(sharedApi[0]->ui.host==sharedApi[1]->ui.host&&sharedApi[0]->files.context!=sharedApi[1]->files.context);
         assert(sharedApi[0]->ui.app->count==1&&sharedApi[1]->ui.app->count==1);
+        sharedBlocked[0]=true;
         Ap01NativeAppShared::poll(&resident);
         assert(sharedTicks[0]==1&&sharedTicks[1]==1&&sharedPolls[0]==1&&sharedPolls[1]==1);
-        ap01Model.activeChild=7;ap01Model.eventCode=0x11;ap01Model.eventKey=0x13;
-        ap01Model.window->event(ap01Model.window->context,(void *)1);
+        auto key=[](unsigned code){
+            ap01Model.eventCode=0x11;ap01Model.eventKey=code;
+            ap01Model.window->event(ap01Model.window->context,(void *)1);
+        };
+        ap01Model.activeChild=7;
+        key(0x13);
         assert(ap01Model.activeChild==AP01_STOCK_SCREEN_COUNT&&ap01Model.stockEvents==0);
         Ap01NativeAppShared::poll(&resident);
-        ap01Model.window->event(ap01Model.window->context,(void *)1);
+        auto &background=sharedApi[1]->ui;
+        assert(background.screens->request_switch_to(background.app,"page",2,100)==AP01_HOST_BUSY);
+        assert(ap01Model.activeChild==AP01_STOCK_SCREEN_COUNT);
+        key(10);
+        assert(!sharedApi[0]->ui.host->locked);
+        key(0x13);
         assert(ap01Model.activeChild==AP01_STOCK_SCREEN_COUNT+1&&ap01Model.stockEvents==0);
-        ap01Model.eventKey=99;ap01Model.window->event(ap01Model.window->context,(void *)1);
+        Ap01NativeAppShared::poll(&resident);
+        key(10);
+        key(0x13);
+        assert(sharedFocusedTurns==1&&ap01Model.activeChild==AP01_STOCK_SCREEN_COUNT+1);
+        sharedBlocked[1]=true;
+        Ap01NativeAppShared::poll(&resident);
+        key(10);
+        key(0x13);
+        assert(sharedFocusedTurns==1&&ap01Model.activeChild==6&&sharedRawTurns==0);
+        key(0x13);
+        assert(ap01Model.stockEvents==0&&sharedApi[0]->ui.host->turn_count==1);
+        Ap01NativeAppShared::poll(&resident);
         assert(ap01Model.stockEvents==1);
         Ap01PowerOps ops{};
         assert(sharedApi[0]->query_service(apps[0].get(),AP01_SERVICE_POWER,AP01_POWER_SERVICE_VERSION,
                                             &ops,sizeof(ops))==AP01_APP_UNSUPPORTED);
         assert(!ops.context&&!ops.snapshot&&!ops.settings);
         if(argc==3){
-            assert(sharedApi[1]->capabilities==AP01_CAP_POWER);
+            assert(sharedApi[1]->capabilities&AP01_CAP_POWER);
             assert(sharedApi[1]->query_service(apps[1].get(),AP01_SERVICE_POWER,
                                                AP01_POWER_SERVICE_VERSION,&ops,sizeof(ops))==AP01_APP_OK);
             assert(ops.context==apps[1].get());

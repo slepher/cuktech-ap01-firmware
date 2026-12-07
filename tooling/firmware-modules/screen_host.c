@@ -62,6 +62,7 @@ int ap01_host_append(ap01_screen_host *h,ap01_screen_app *apps,unsigned capacity
 }
 void ap01_host_cancel(ap01_screen_host *h) {
     h->phase=0;h->source=h->target=NULL;h->locked=0;
+    h->turn_count=0;
     /* Invalidate delayed prepare completions, including after a new set. */
     ++h->transition;if(!h->transition)++h->transition;
 }
@@ -132,18 +133,18 @@ int ap01_host_switch(ap01_screen_app *a,const char *id,unsigned direction,uint32
     if(!s||!visible(s)||(direction!=1&&direction!=2))return AP01_HOST_INVALID;
     return begin(a->host,s,s->child,direction,now);
 }
-int ap01_host_rotate(ap01_screen_host *h,int direction,uint32_t now) {
+static int app_edge(unsigned child,int direction) {
+    return (child==7&&direction>0)||(child==6&&direction<0);
+}
+static int rotate_ready(ap01_screen_host *h,int direction,uint32_t now) {
     unsigned a,i,rank=0,current_rank=0,total=0,child=h->port.active(h->port.context);
-    ap01_screen_slot *current=ap01_host_current(h),*next=NULL,*prev=NULL,*first=NULL,*last=NULL;
-    if(direction!=1&&direction!=-1)return 0;
-    ++h->input_revision;
-    if(!available(h))return 0;
-    if(h->phase||!h->port.idle(h->port.context))return 1;
-    if(!current&&owned_child(h,child)) {
+    ap01_screen_slot *owned=owned_child(h,child),*current=owned&&owned->id[0]?owned:NULL;
+    ap01_screen_slot *next=NULL,*prev=NULL,*first=NULL,*last=NULL;
+    if(!owned&&!app_edge(child,direction))return 0;
+    if(owned&&!current) {
         (void)begin(h,NULL,direction>0?6:7,direction>0?2:1,now);return 1;
     }
     if(current&&h->locked){if(current->desc.input&&current->desc.input(current->desc.context,current,direction>0?AP01_INPUT_RIGHT:AP01_INPUT_LEFT)==AP01_FOCUS_UNLOCK)h->locked=0;return 1;}
-    if(!current&&!((child==7&&direction>0)||(child==6&&direction<0)))return 0;
     /* Logical order is independent of the immutable physical root indices. */
     for(a=0;a<h->app_count;++a)for(i=0;i<h->apps[a].count;++i) {
         unsigned j;ap01_screen_slot *s=NULL;
@@ -164,13 +165,29 @@ int ap01_host_rotate(ap01_screen_host *h,int direction,uint32_t now) {
      (void)begin(h,target,target?target->child:(direction>0?6:7),direction>0?2:1,now);}
     return 1;
 }
+int ap01_host_rotate(ap01_screen_host *h,int direction,uint32_t now) {
+    if(direction!=1&&direction!=-1)return 0;
+    ++h->input_revision;
+    if(!available(h))return 0;
+    unsigned child=h->port.active(h->port.context);
+    if(h->phase||h->turn_count||
+       (!h->port.idle(h->port.context)&&(app_edge(child,direction)||owned_child(h,child)))){
+        /* A reversal replaces pending turns without interrupting the slide. */
+        if(h->turn_direction!=direction)h->turn_count=0;
+        h->turn_direction=direction;
+        if(h->turn_count<AP01_SCREEN_TURN_CAPACITY)++h->turn_count;
+        return 1;
+    }
+    // Unqueued stock-to-stock detents retain native handling during stock slides.
+    return rotate_ready(h,direction,now);
+}
 int ap01_host_short(ap01_screen_host *h) {
     ap01_screen_slot *s=ap01_host_current(h);int result;
     ++h->input_revision;
     if(h->escaped){h->escaped=0;return 1;}
     if(!available(h))return 0;
+    if(h->phase||h->turn_count)return 1;
     if(!s)return owned_child(h,h->port.active(h->port.context))!=NULL;
-    if(h->phase)return 1;
     result=s->desc.input?s->desc.input(s->desc.context,s,AP01_INPUT_SHORT):AP01_FOCUS_KEEP;
     if(result==AP01_FOCUS_LOCK)h->locked=1;else if(result==AP01_FOCUS_UNLOCK)h->locked=0;
     return 1;
@@ -197,6 +214,14 @@ void ap01_host_poll(ap01_screen_host *h,uint32_t now) {
     if(h->locked&&h->pressed&&!h->escaped&&(uint32_t)(now-h->pressed_at)>=3000) {
         h->locked=0;h->escaped=1;
         if(s&&s->desc.input)(void)s->desc.input(s->desc.context,s,AP01_INPUT_ESCAPE);
+    }
+    if(!h->phase&&h->turn_count){
+        if(!available(h)){h->turn_count=0;return;}
+        if(!h->port.idle(h->port.context))return;
+        int direction=h->turn_direction;
+        --h->turn_count;
+        if(!rotate_ready(h,direction,now)&&h->stock_turn)h->stock_turn(h->port.context,direction);
+        return;
     }
     if(!h->phase&&s&&s->live&&!visible(s)&&available(h))(void)ap01_host_rotate(h,1,now);
 }

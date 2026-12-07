@@ -188,3 +188,14 @@ unsigned ap01_event_key(void *){return ap01Model.eventKey;}
 void *ap01_event_context(void *){return ap01Model.drawContext;}
 void *ap01_event_target(void *){return ap01Model.eventTarget;}
 }
+bool ap01WindowKnob(ap01_window &w,Ap01KnobAction action,Ap01KnobSnapshot &snapshot){
+    if(!w.win||!w.event)return false;
+    snapshot.before=int(ap01Model.activeChild);
+    unsigned code=ap01Model.eventCode,key=ap01Model.eventKey;
+    ap01Model.eventCode=0x11;ap01Model.eventKey=unsigned(action);
+    w.event(w.context,nullptr);
+    ap01Model.eventCode=code;ap01Model.eventKey=key;
+    snapshot.after=int(ap01Model.activeChild);
+    snapshot.visible=snapshot.awake=snapshot.animationIdle=true;
+    return true;
+}

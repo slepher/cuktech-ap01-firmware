@@ -4,11 +4,12 @@
 #include <stdio.h>
 #include <string.h>
 
-typedef struct Fixture {unsigned active,idle,available,slides,entered,left,polled,escaped;int prepare;ap01_screen_host *host;} Fixture;
+typedef struct Fixture {unsigned active,idle,available,slides,entered,left,polled,escaped;int prepare;ap01_screen_host *host;unsigned direction,stock_turns;} Fixture;
 static unsigned active(void *p){return ((Fixture *)p)->active;}
 static int idle(void *p){return ((Fixture *)p)->idle;}
 static int available(void *p){return ((Fixture *)p)->available;}
-static void slide(void *p,unsigned child,unsigned dir){Fixture *f=p;assert(dir==1||dir==2);f->active=child;f->idle=0;++f->slides;}
+static void slide(void *p,unsigned child,unsigned dir){Fixture *f=p;assert(dir==1||dir==2);f->active=child;f->idle=0;f->direction=dir;++f->slides;}
+static void stock_turn(void *p,int direction){Fixture *f=p;assert(f->active==6&&direction==1);++f->stock_turns;}
 static int prepare(void *p,ap01_screen_slot *s,uint32_t token){(void)s;assert(token);return ((Fixture *)p)->prepare;}
 static void entered(void *p,ap01_screen_slot *s){(void)s;++((Fixture *)p)->entered;}
 static void left(void *p,ap01_screen_slot *s){(void)s;++((Fixture *)p)->left;}
@@ -18,7 +19,7 @@ static void settle(ap01_screen_host *h,Fixture *f,unsigned target){assert(f->act
 static ap01_screen_desc desc(const char *id,Fixture *f){ap01_screen_desc d={1,sizeof(d),id,f,prepare,entered,left,NULL,input,1};return d;}
 
 int main(void) {
-    Fixture f={7,1,1,0,0,0,0,0,AP01_ENTER_READY,NULL};
+    Fixture f={.active=7,.idle=1,.available=1,.prepare=AP01_ENTER_READY};
     ap01_screen_slot slots[9]={{0}};
     ap01_screen_app apps[2]={{0}};ap01_screen_host h;
     ap01_screen_port p={&f,active,idle,available,slide,NULL};unsigned i;
@@ -51,8 +52,29 @@ int main(void) {
     for(i=0;i<8;++i){static const char *ids[]={"a","b","c","d","e","f","g","h"};a[i]=desc(ids[i],&f);}
     assert(ap01_host_replace(apps,0,a,8)==0);
     assert(ap01_host_replace(apps+1,0,&b,1)==0);
-    for(i=0;i<9;++i){assert(ap01_host_rotate(&h,1,0));settle(&h,&f,AP01_STOCK_SCREEN_COUNT+i);}
-    assert(ap01_host_rotate(&h,1,0));settle(&h,&f,6);
+    f.active=3;f.idle=0;
+    assert(!ap01_host_rotate(&h,1,0)&&!ap01_host_rotate(&h,-1,0)&&!f.slides&&!h.phase);
+    f.active=7;
+    assert(!ap01_host_rotate(&h,-1,0)); /* Stock direction still forwards at an App boundary. */
+    assert(ap01_host_rotate(&h,1,0)&&!f.slides&&!h.phase); /* App entry waits for stock animation. */
+    f.idle=1;ap01_host_poll(&h,0);assert(f.active==AP01_STOCK_SCREEN_COUNT&&f.direction==2);
+    assert(ap01_host_rotate(&h,1,1)&&ap01_host_rotate(&h,1,2));
+    ap01_host_poll(&h,3);assert(f.active==AP01_STOCK_SCREEN_COUNT&&h.turn_count==2);
+    assert(ap01_host_rotate(&h,-1,4)&&h.turn_count==1);
+    assert(f.active==AP01_STOCK_SCREEN_COUNT&&f.direction==2&&!f.idle);
+    f.idle=1;ap01_host_poll(&h,5);assert(f.active==7&&f.direction==1&&!h.turn_count);
+    settle(&h,&f,7);
+    assert(ap01_host_rotate(&h,1,6));
+    assert(ap01_host_rotate(&h,-1,7)&&ap01_host_rotate(&h,-1,8)&&h.turn_count==2);
+    assert(ap01_host_rotate(&h,1,9)&&h.turn_count==1);
+    assert(ap01_host_rotate(&h,1,10)&&h.turn_count==2);
+    f.idle=1;ap01_host_poll(&h,11);assert(f.active==AP01_STOCK_SCREEN_COUNT+1&&f.direction==2&&h.turn_count==1);
+    f.idle=1;ap01_host_poll(&h,12);assert(f.active==AP01_STOCK_SCREEN_COUNT+2&&f.direction==2&&!h.turn_count);
+    settle(&h,&f,AP01_STOCK_SCREEN_COUNT+2);
+    for(i=3;i<9;++i){assert(ap01_host_rotate(&h,1,0));settle(&h,&f,AP01_STOCK_SCREEN_COUNT+i);}
+    h.stock_turn=stock_turn;
+    assert(ap01_host_rotate(&h,1,0)&&ap01_host_rotate(&h,1,1));settle(&h,&f,6);
+    assert(f.stock_turns==1&&!h.turn_count);
     for(i=9;i;--i){assert(ap01_host_rotate(&h,-1,0));settle(&h,&f,AP01_STOCK_SCREEN_COUNT-1+i);}
     assert(ap01_host_rotate(&h,-1,0));settle(&h,&f,7);
     /* Swap logical order while retaining both physical roots. */
@@ -74,10 +96,15 @@ int main(void) {
     f.prepare=AP01_ENTER_PENDING;unsigned before=f.slides;
     assert(ap01_host_rotate(&h,1,100));assert(h.phase==1&&f.slides==before);
     uint32_t token=h.transition;
-    assert(ap01_host_rotate(&h,1,101));assert(h.transition==token);
+    assert(ap01_host_rotate(&h,-1,101));assert(h.transition==token&&h.turn_count==1);
     assert(ap01_host_replace(apps,2,a,1)==AP01_HOST_BUSY);
     assert(ap01_host_enter_ready(&h,token+1,1)==AP01_HOST_STALE);
-    assert(ap01_host_enter_ready(&h,token,1)==0);settle(&h,&f,AP01_STOCK_SCREEN_COUNT+0);
+    assert(ap01_host_enter_ready(&h,token,1)==0);
+    assert(f.active==AP01_STOCK_SCREEN_COUNT);
+    f.idle=1;ap01_host_poll(&h,102);assert(f.direction==1);
+    settle(&h,&f,7);
+    f.prepare=AP01_ENTER_READY;
+    assert(ap01_host_rotate(&h,1,103));settle(&h,&f,AP01_STOCK_SCREEN_COUNT);
     assert(ap01_host_short(&h));assert(h.locked);
     assert(ap01_host_replace(apps+1,apps[1].revision,&b,1)==0&&h.locked);
     ap01_host_retire(apps+1);assert(h.locked);
@@ -93,7 +120,9 @@ int main(void) {
     assert(ap01_host_rotate(&h,1,4000));assert(!h.phase&&f.slides==before&&f.active==(AP01_STOCK_SCREEN_COUNT+0));
     f.prepare=AP01_ENTER_PENDING;
     assert(ap01_host_rotate(&h,1,4000));token=h.transition;
+    assert(ap01_host_rotate(&h,-1,4001)&&h.turn_count==1);
     ap01_host_poll(&h,4000+AP01_SCREEN_PREPARE_TIMEOUT_MS);assert(!h.phase&&f.active==(AP01_STOCK_SCREEN_COUNT+0));
+    assert(!h.turn_count);
     assert(ap01_host_enter_ready(&h,token,1)==AP01_HOST_STALE);
     f.available=0;assert(!ap01_host_rotate(&h,1,6000));f.available=1;
     /* Retiring a Bundle keeps identity but prevents routes into released data. */

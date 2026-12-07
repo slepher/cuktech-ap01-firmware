@@ -22,6 +22,7 @@ class Ap01NativeAppShared {
     const uint32_t capacity;
     uint32_t count=0;
     bool maintenanceStarted=false;
+    bool replayingStockTurn=false;
     void *pollContext=nullptr;
     void (*pollHook)(void *,bool)=nullptr;
     std::atomic<uint32_t> heartbeat{0};
@@ -29,6 +30,7 @@ class Ap01NativeAppShared {
     static bool healthy(void *);
     static void event(void *,void *);
     static void blocked(ap01_screen_host *,int);
+    bool interactionBlocked();
 public:
     explicit Ap01NativeAppShared(uint64_t boot,uint32_t appCapacity):
         writeGate(&services,[](void *p){return ((Ap01NativeServices *)p)->tryAppOperation();},
