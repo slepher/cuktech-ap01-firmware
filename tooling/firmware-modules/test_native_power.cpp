@@ -11,14 +11,16 @@ void putU16(uint8_t *p, uint16_t v) {
 } // namespace
 
 int main() {
-    static_assert(sizeof(Ap01PowerPort) == 20, "host port size");
-    static_assert(sizeof(Ap01PowerSnapshot) == 100, "host snapshot size");
+    static_assert(sizeof(Ap01PowerPort) == 24, "host port size");
+    static_assert(sizeof(Ap01PowerSnapshot) == 116, "host snapshot size");
     static_assert(sizeof(Ap01DeviceSettings) == 16, "host settings size");
 
     // 1. Invalid pointer / struct_bytes rejected
     Ap01NativePowerMemory empty{};
     assert(ap01ReadPowerFromMemory(empty, nullptr) == AP01_APP_INVALID);
     Ap01PowerSnapshot snap{};
+    assert(ap01ReadPowerFromMemory(empty, &snap) == AP01_APP_INVALID);
+    snap.struct_bytes = 100;
     assert(ap01ReadPowerFromMemory(empty, &snap) == AP01_APP_INVALID);
     snap.struct_bytes = sizeof(snap) - 4;
     assert(ap01ReadPowerFromMemory(empty, &snap) == AP01_APP_INVALID);
@@ -44,6 +46,8 @@ int main() {
     cap[0 * 8 + 0] = AP01_PROTO_PPS;
     cap[0 * 8 + 1] = 0x11;
     putU16(cap + 0 * 8 + 2, 10000);
+    putU16(cap + 0 * 8 + 4, 0x05ac);
+    putU16(cap + 0 * 8 + 6, 0x7a16);
     putU16(showItems + 0 * 424 + 8, 942);
     putU16(showItems + 0 * 424 + 10, 1);
     showItems[0 * 424 + 12] = 1;
@@ -55,6 +59,7 @@ int main() {
     putU16(runtime + 1 * 8 + 4, 0x0003);
     cap[1 * 8 + 0] = AP01_PROTO_PD;
     putU16(cap + 1 * 8 + 2, 11);
+    putU16(cap + 1 * 8 + 4, 0x2717);
     putU16(showItems + 1 * 424 + 8, 420);
     showItems[1 * 424 + 13] = 1;
 
@@ -63,6 +68,8 @@ int main() {
     putU16(runtime + 2 * 8 + 2, 1000);
     cap[2 * 8 + 0] = AP01_PROTO_PD;
     putU16(cap + 2 * 8 + 2, 11);
+    putU16(cap + 2 * 8 + 4, 0x04e8);
+    putU16(cap + 2 * 8 + 6, 0x2345);
     putU16(showItems + 2 * 424 + 8, 50);
     showItems[2 * 424 + 13] = 1;
 
@@ -71,6 +78,7 @@ int main() {
     putU16(runtime + 3 * 8 + 2, 2980);
     cap[3 * 8 + 0] = AP01_PROTO_UFCS;
     putU16(cap + 3 * 8 + 2, 3300);
+    putU16(cap + 3 * 8 + 6, 0x4567);
     putU16(showItems + 3 * 424 + 8, 329);
     showItems[3 * 424 + 13] = 1;
 
@@ -102,10 +110,18 @@ int main() {
     assert(snap.ports[0].negotiated_cw == 10000 && snap.ports[0].protocol == AP01_PROTO_PPS);
     assert(snap.ports[0].protocol_sub == 0x11 && snap.ports[0].power_dw == 942);
     assert(snap.ports[0].allocated_cap_dw == 1 && snap.ports[0].anxin_mode == 1 && snap.ports[0].connected == 1);
+    assert(snap.ports[0].remote_vid == 0x05ac && snap.ports[0].remote_pid == 0x7a16);
 
     assert(snap.ports[1].protocol == AP01_PROTO_AVS && snap.ports[1].negotiated_cw == 11);
     assert(snap.ports[2].protocol == AP01_PROTO_PD && snap.ports[2].negotiated_cw == 11);
     assert(snap.ports[3].protocol == AP01_PROTO_UFCS && snap.ports[3].negotiated_cw == 3300);
+    assert(snap.ports[1].remote_vid == 0x2717 && snap.ports[1].remote_pid == 0);
+    assert(snap.ports[2].remote_vid == 0x04e8 && snap.ports[2].remote_pid == 0x2345);
+    assert(snap.ports[3].remote_vid == 0 && snap.ports[3].remote_pid == 0);
+
+    showItems[2 * 424 + 13] = 0;
+    assert(ap01ReadPowerFromMemory(full, &snap) == AP01_APP_OK);
+    assert(!snap.ports[2].connected && snap.ports[2].remote_vid == 0 && snap.ports[2].remote_pid == 0);
 
     Ap01NativePowerMemory summary{};
     summary.show_header = dummyHdr;
@@ -119,6 +135,7 @@ int main() {
     assert(ap01ReadPowerFromMemory(summary, &snap) == AP01_APP_OK);
     assert(snap.flags == AP01_POWER_FLAG_SUMMARY && snap.port_count == 1);
     assert(snap.ports[0].negotiated_cw == 10000 && snap.ports[0].protocol == AP01_PROTO_PPS);
+    assert(snap.ports[0].connected && snap.ports[0].remote_vid == 0 && snap.ports[0].remote_pid == 0);
 
     // 4. Device settings snapshot + null/size checks
     Ap01DeviceSettings cfg{};
@@ -143,6 +160,6 @@ int main() {
     assert(cfg.anxin_switch[0] == 1 && cfg.anxin_switch[1] == 0);
     assert(cfg.port_switch[0] == 1 && cfg.port_switch[1] == 1 && cfg.port_switch[2] == 0 && cfg.port_switch[3] == 1);
 
-    puts("native power telemetry: null guards, port clamping, mV/mA/cW precision, AVS remap, and device settings passed");
+    puts("native power telemetry: null guards, port clamping, mV/mA/cW precision, AVS remap, VID/PID and device settings passed");
     return 0;
 }

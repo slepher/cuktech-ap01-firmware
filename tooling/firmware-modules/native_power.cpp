@@ -63,13 +63,19 @@ int32_t ap01ReadPowerFromMemory(const Ap01NativePowerMemory &mem, Ap01PowerSnaps
         if (mem.show_items) {
             for (uint8_t i = 0; i < showCount; ++i) {
                 const uint8_t *item = mem.show_items + size_t(i) * kShowItemStride;
-                out->ports[i].power_dw = readU16(item + 8);
-                out->ports[i].allocated_cap_dw = readU16(item + 10);
-                out->ports[i].anxin_mode = item[12];
-                out->ports[i].connected = item[13];
+                auto &port = out->ports[i];
+                port.power_dw = readU16(item + 8);
+                port.allocated_cap_dw = readU16(item + 10);
+                port.anxin_mode = item[12];
+                port.connected = item[13];
                 if (!mem.cap_entries || i >= count) {
-                    out->ports[i].negotiated_cw = readU16(item + 16);
-                    out->ports[i].protocol = item[18];
+                    port.negotiated_cw = readU16(item + 16);
+                    port.protocol = item[18];
+                } else if (port.connected) {
+                    // Stock CMD 0x51 consults the identity only for connected ports.
+                    const uint8_t *entry = mem.cap_entries + size_t(i) * kCapStride;
+                    port.remote_vid = readU16(entry + 4);
+                    if (port.remote_vid) port.remote_pid = readU16(entry + 6);
                 }
             }
             if (out->port_count < showCount) out->port_count = showCount;

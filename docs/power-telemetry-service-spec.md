@@ -94,7 +94,7 @@ if (api || !p || !c || p->abi_version != AP01_APP_ABI_VERSION ||
 | 字段 | 原草案 | 修正后 | 原因 |
 | :--- | :--- | :--- | :--- |
 | USB-C 温度 | `uint8_t temp_adc_mapped` | `int8_t usbc_temp_c` | `0x62fcba61` 已是 NTC 查表后的有符号摄氏度（`-20..+125 °C`），`uint8_t` 会导致零下温度读错 |
-| 底座温度 | 未暴露（`reserved[2]`） | `int8_t pogo_temp_c`（占用 `reserved` 1 B） | `0x62fcb893` 为同格式 `int8_t` 摄氏度，不增加结构体总尺寸（仍 `100 B`） |
+| 底座温度 | 未暴露（`reserved[2]`） | `int8_t pogo_temp_c`（占用 `reserved` 1 B） | `0x62fcb893` 为同格式 `int8_t` 摄氏度，温度字段占用原保留字节 |
 | 分配功率档位 | `uint8_t runtime_proto_byte` | `uint8_t power_cap_tier` | `PortRuntimeEntry+7` 实为单口分配功率上限档位码（`0..23 -> 0..140 W`） |
 | 分配功率上限 | `uint16_t port_switch` | `uint16_t allocated_cap_dw` | `IfaceShowItem+10` 实为解码后的单口上限（`0.1 W`），非布尔开关 |
 | 数据有效标志 | `FLAG_RUNTIME / CAP / SHOW` | `FLAG_ELECTRICAL / PROTOCOL / SUMMARY` | 改为面向调用方的语义标志，避免向 App 泄露 `0055` 内部表命名 |
@@ -151,6 +151,8 @@ typedef struct Ap01PowerPort {
     uint16_t power_dw;         /* Rounded port output power in 0.1 W units */
     uint16_t negotiated_cw;    /* Negotiated power cap in 0.01 W units (untruncated) */
     uint16_t allocated_cap_dw; /* Allocated per-port power cap in 0.1 W (0 = off/unallocated) */
+    uint16_t remote_vid;       /* Connected device's USB-PD vendor ID (0 = unavailable) */
+    uint16_t remote_pid;       /* Product ID, valid when remote_vid is nonzero */
     uint8_t  connected;        /* Non-zero when port is connected / active */
     uint8_t  protocol;         /* Negotiated protocol code (AP01_PROTO_*) */
     uint8_t  protocol_sub;     /* Sub-protocol / PDO info byte */
@@ -205,8 +207,8 @@ typedef struct Ap01PowerOps {
 #else
 #define AP01_POWER_ASSERT _Static_assert
 #endif
-AP01_POWER_ASSERT(sizeof(Ap01PowerPort) == 20, "power port layout");
-AP01_POWER_ASSERT(sizeof(Ap01PowerSnapshot) == 100, "power snapshot layout");
+AP01_POWER_ASSERT(sizeof(Ap01PowerPort) == 24, "power port layout");
+AP01_POWER_ASSERT(sizeof(Ap01PowerSnapshot) == 116, "power snapshot layout");
 AP01_POWER_ASSERT(sizeof(Ap01DeviceSettings) == 16, "device settings layout");
 AP01_POWER_ASSERT(sizeof(Ap01PowerOps) == 16, "power ops layout");
 #undef AP01_POWER_ASSERT
@@ -236,7 +238,7 @@ AP01_POWER_ASSERT(sizeof(Ap01PowerOps) == 16, "power ops layout");
 | 地址宏 | 含义 | 类型 / 步长 |
 | :--- | :--- | :--- |
 | `0x62fcae98` | `gPortRuntimePtr` | 指针 → `PortRuntimeEntry[]`，步长 `8 B`（`+0` mV, `+2` mA, `+4` flags, `+7` tier） |
-| `0x62fcaea0` | `gPortCapPtr` | 指针 → `PortCapEntry[]`，步长 `8 B`（`+0` proto, `+1` sub, `+2` cap_cw） |
+| `0x62fcaea0` | `gPortCapPtr` | 指针 → `PortCapEntry[]`，步长 `8 B`（`+0` proto, `+1` sub, `+2` cap_cw, `+4` VID, `+6` PID） |
 | `0x62fcae94` | `gIfaceShowHdr` | 指针 → `+0` items 指针（步长 `424 B`）, `+4` total_dw, `+6` count |
 | `0x62fcba5d` | `gPortCount` | `uint8_t` |
 | `0x62fcba60` | `gPowerMode` | `uint8_t`（`0..3`，映射到 `1..4`） |
@@ -255,6 +257,7 @@ AP01_POWER_ASSERT(sizeof(Ap01PowerOps) == 16, "power ops layout");
   - `count = min(mem.port_count, AP01_POWER_MAX_PORTS)`，`showCount = min(mem.show_count, AP01_POWER_MAX_PORTS)`。
   - `runtime_entries` / `cap_entries` / `show_header` / `show_items` 均做空指针保护；全空时返回 `AP01_APP_OK` 且 `flags == 0`、`power_mode == AP01_POWER_MODE_UNKNOWN (0)`。
   - `C1/C2`（`i <= 1`）且 `proto == AP01_PROTO_PD && capCw <= 11` 时重映射为 `AP01_PROTO_AVS`（对齐 `0xa00b2db8`）。
+  - `remote_vid` 和 `remote_pid` 从已连接端口的链路协商记录读取。VID 为 0 时两字段均为 0。快照要求 116 B，服务版本仍为 1。
   - `usbc_temp_c` 与 `pogo_temp_c` 直接以 `int8_t` 透传。
 
 ### 4.3 `tooling/rom-targets/native-abi-checks.json` 需补齐的指令断言
@@ -264,6 +267,7 @@ AP01_POWER_ASSERT(sizeof(Ap01PowerOps) == 16, "power ops layout");
 2. `IfaceShowItem+16`（回退 `negotiated_cw`）与 `IfaceShowItem+18`（回退 `protocol`）。
 3. `MiIotSpecProp` 其余偏移：`203`（`screen_saver_mode`）、`204`（`screen_saver_time`）、`208`（`screen_saver_param`）、`249..250`（`anxin_switch`）、`251..254`（`port_switch`）。
 4. `PortCapEntry` 步长 `8` 及 `0xa00b2db8` 处 `capCw <= 11 -> AVS` 判定指令。
+5. CMD `0x51` 的分派、协商表步长、连接状态判断及 VID/PID 读取偏移。
 
 ---
 

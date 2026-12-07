@@ -511,6 +511,30 @@
       "old": "0xa00b2db8",
       "new": "0xa00b2db8",
       "instruction_hex": "6349a6011d466396c6002d466363e600b146"
+    },
+    {
+      "contract": "Power0055: CMD 0x51 selects port capability update",
+      "old": "0xa00b4d42",
+      "new": "0xa00b4d42",
+      "instruction_hex": "93071005e302f55e"
+    },
+    {
+      "contract": "Power0055: CMD 0x51 indexes 8-byte PortCapEntry rows",
+      "old": "0xa00b5b36",
+      "new": "0xa00b5b36",
+      "instruction_hex": "03a504ea8e05130604fb93f5850fef002e6b"
+    },
+    {
+      "contract": "Power0055: Connected guard and PortCapEntry remote VID offset 4",
+      "old": "0xa00b5b92",
+      "new": "0xa00b5b92",
+      "instruction_hex": "83c7dd00638f073603574900"
+    },
+    {
+      "contract": "Power0055: PortCapEntry remote PID offset 6",
+      "old": "0xa00b5c4a",
+      "new": "0xa00b5c4a",
+      "instruction_hex": "03576900"
     }
   ]
 }

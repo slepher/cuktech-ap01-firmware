@@ -26,6 +26,7 @@ RV32 平台表头为 `abi_version=4, struct_bytes=296`。绑定要求 ABI 4 和�
 - format 是平台 snprintf，固定 RV32 变参/标准返回值；App 不链接私有 formatter。errno_slot 是平台当前调用线程的 errno。format 不拥有传入缓冲区。
 - `query_service(app_context, AP01_SERVICE_POWER, AP01_POWER_SERVICE_VERSION, &ops, sizeof(ops))` 获取 `app_power_api.h` 定义的只读电源服务。0055 ROM 支持此服务。服务或版本不可用、App 缺少 `AP01_CAP_POWER` 时返回 `AP01_APP_UNSUPPORTED`。输出指针为空、长度为零或长度与已知服务不符时返回 `AP01_APP_INVALID`。只有成功才写入输出表。
 - 在 UI 执行器调用 `ops.snapshot(ops.context, &snapshot)` 和 `ops.settings(ops.context, &settings)`。两个输出结构都由调用方预先填写 `struct_bytes`。四个端口按 C1、C2、C3、USB-A 排列。快照包括 mV、mA、以 0.01 W 为单位的 16 位协商功率上限，以及两路有符号摄氏温度。UART 数据尚不可用时 `flags` 为零，功率模式为 `AP01_POWER_MODE_UNKNOWN`。详见 [电源遥测服务规范](power-telemetry-service-spec.md)。
+- `snapshot.struct_bytes` 填 `sizeof(Ap01PowerSnapshot)`（116 B）。`ports[i].remote_vid` 和 `remote_pid` 表示该端口接入设备的 USB-PD 厂商和产品编号。VID 为 0 表示不可用。端口断开或 ROM 尚未提供身份时，两字段均为 0。
 - busy/writes_allowed 只读；App 不能自行开放写门。busy 包括维护未监听、原厂 OTA、平台维护 OTA 和 Wi-Fi 切网状态；它是观察值，不是跨检查/写入的锁，不能替代集合写门或平台操作锁。bind 只成功一次，复制 C 回调表，release/acquire 发布。维护请求字符串和 body 仅调用期间有效；pairing 必须且只能 emit 一次，status 100–599、body 不超过 4096 B；平台复制后 emit 才返回。回调在维护工作线程执行，应有界，不访问 UI。绑定前维护仍工作，业务身份/配对返回未就绪。
 
 ## UI 与当前范围

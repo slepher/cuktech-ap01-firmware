@@ -46,6 +46,8 @@ typedef struct Ap01PowerPort {
     uint16_t power_dw;         /* Rounded port output power in 0.1 W units */
     uint16_t negotiated_cw;    /* Negotiated power cap in 0.01 W units (untruncated) */
     uint16_t allocated_cap_dw; /* Allocated per-port power cap in 0.1 W (0 = off/unallocated) */
+    uint16_t remote_vid;       /* Connected device's USB-PD vendor ID (0 = unavailable) */
+    uint16_t remote_pid;       /* Product ID, valid when remote_vid is nonzero */
     uint8_t  connected;        /* Non-zero when port is connected / active */
     uint8_t  protocol;         /* Negotiated protocol code (AP01_PROTO_*) */
     uint8_t  protocol_sub;     /* Sub-protocol / PDO info byte */
@@ -100,8 +102,8 @@ typedef struct Ap01PowerOps {
 #else
 #define AP01_POWER_ASSERT _Static_assert
 #endif
-AP01_POWER_ASSERT(sizeof(Ap01PowerPort) == 20, "power port layout");
-AP01_POWER_ASSERT(sizeof(Ap01PowerSnapshot) == 100, "power snapshot layout");
+AP01_POWER_ASSERT(sizeof(Ap01PowerPort) == 24, "power port layout");
+AP01_POWER_ASSERT(sizeof(Ap01PowerSnapshot) == 116, "power snapshot layout");
 AP01_POWER_ASSERT(sizeof(Ap01DeviceSettings) == 16, "device settings layout");
 AP01_POWER_ASSERT(sizeof(Ap01PowerOps) == 16, "power ops layout");
 #undef AP01_POWER_ASSERT
