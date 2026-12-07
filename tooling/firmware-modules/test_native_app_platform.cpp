@@ -26,7 +26,7 @@ static int32_t pairing(void *,const Ap01AppHttpRequest *,uint64_t,Ap01Reply emit
 static int32_t online(void *){return 1;}
 static int32_t start(const Ap01PlatformApi *api,void *context,void **out){
     ++starts;assert(ap01Model.maintenanceStarts==1&&ap01Model.listening);
-    assert(api->abi_version==3&&api->capabilities==127&&api->rom_bytes==0x700000);
+    assert(api->abi_version==AP01_APP_ABI_VERSION&&api->capabilities==127&&api->rom_bytes==0x700000);
     assert(api->ui.attach(context,context,slots,pages,8,poll,tick,event)==0);
     assert(api->ui.host->apps==api->ui.app&&api->ui.host->app_count==1&&api->ui.app->capacity==8);
     assert(!strcmp(api->ui.app->app_id,"codex_status")&&ap01Model.mounts==1);
@@ -108,7 +108,7 @@ static void sharedEvent(void *p,void *e){auto *api=(const Ap01PlatformApi *)p;
     api->ui.window->stock(e);api->ui.rotate(api->ui.host,1,100);}
 static int preparePage(void *,ap01_screen_slot *,uint32_t){return AP01_ENTER_READY;}
 static int32_t sharedStart(const Ap01PlatformApi *api,void *context,void **out){
-    unsigned i=strstr(api->private_root,"z_probe")?1:0;sharedApi[i]=api;
+    unsigned i=strcmp(api->private_root,"/resource/codex-status")!=0?1:0;sharedApi[i]=api;
     *out=(void *)api;
     assert(api->ui.attach(context,(void *)api,sharedSlots[i],sharedPages[i],1,sharedPoll,sharedTick,sharedEvent)==0);
     ap01_screen_desc page{1,sizeof(ap01_screen_desc),"page",nullptr,preparePage,nullptr,nullptr,nullptr,nullptr,1};
@@ -122,17 +122,17 @@ struct SharedBackend:Backend {
     Ap01BootPort port(){return {this,nullptr,Backend::reserve,publish};}
 };
 int main(int argc,char **argv){
-    assert(argc==2);std::ifstream f(argv[1],std::ios::binary);
+    assert(argc==2||argc==3);std::ifstream f(argv[1],std::ios::binary);
     std::vector<uint8_t> original{std::istreambuf_iterator<char>(f),{}};assert(original.size()>256);
     for(scenario=0;scenario<10;++scenario){
         ap01Model={};starts=0;memset(slots,0,sizeof(slots));memset(pages,0,sizeof(pages));
         auto bytes=original;uint8_t digest[32];memcpy(digest,bytes.data()+192,32);
-        if(scenario==4)bytes[24]=2;
+        if(scenario==4)bytes[24]=3;
         if(scenario==5)digest[0]^=1;
         if(scenario==8)bytes[256]^=1;
         Backend backend;Ap01NativeAppPlatform platform(7,backend.port());
         assert(platform.bindWindow(&platform,ap01ModelStock));
-        AppPackageLimits limits{1u<<22,1u<<23,1u<<21,40960,scenario==6?0u:127u,"codex_status",3};
+        AppPackageLimits limits{1u<<22,1u<<23,1u<<21,40960,scenario==6?0u:127u,"codex_status",AP01_APP_ABI_VERSION};
         AppPackageReader reader{&bytes,uint32_t(bytes.size()),read};
         assert(platform.boot(reader,limits,digest)==R::Waiting&&!backend.reserves&&!starts);
         assert(platform.startMaintenance()&&!platform.startMaintenance());
@@ -174,7 +174,7 @@ int main(int argc,char **argv){
             memset(bytes.data()+192,0,32);uint8_t hash[32];syncSha256(bytes.data(),bytes.size(),hash);memcpy(bytes.data()+192,hash,32);
         }
         AppPackageReader reader{&bytes,uint32_t(bytes.size()),read};
-        AppPackageLimits limits{1u<<22,1u<<23,1u<<21,40960,127,nullptr,3};AppPackageView view{};
+        AppPackageLimits limits{1u<<22,1u<<23,1u<<21,40960,127,nullptr,AP01_APP_ABI_VERSION};AppPackageView view{};
         assert(appPackageValidate(reader,limits,view)==AppPackageError::Ok);
         Ap01ManifestEntry grant{};memcpy(grant.id,view.app_id,32);memcpy(grant.digest,view.digest,32);
         grant.image_bytes=view.image_bytes+view.bss_bytes;grant.heap_bytes=view.heap_bytes;grant.stack_bytes=view.stack_bytes;
@@ -194,14 +194,17 @@ int main(int argc,char **argv){
         assert(resident.bindWindow((void *)1,ap01ModelStock)&&resident.startMaintenance());
         SharedBackend backends[2];std::unique_ptr<Ap01NativeAppPlatform> apps[2];
         for(unsigned i=0;i<2;++i){auto bytes=original;
-            if(i){memset(bytes.data()+128,0,32);memcpy(bytes.data()+128,"z_probe",7);
+            if(i&&argc==3){
+                std::ifstream power(argv[2],std::ios::binary);
+                bytes.assign(std::istreambuf_iterator<char>(power),{});
+            }else if(i){memset(bytes.data()+128,0,32);memcpy(bytes.data()+128,"z_probe",7);
                 memset(bytes.data()+192,0,32);uint8_t hash[32];syncSha256(bytes.data(),bytes.size(),hash);memcpy(bytes.data()+192,hash,32);}
             AppPackageReader reader{&bytes,uint32_t(bytes.size()),read};
-            AppPackageLimits limits{1u<<22,1u<<23,1u<<21,40960,127,nullptr,3};AppPackageView view{};
+            AppPackageLimits limits{1u<<22,1u<<23,1u<<21,40960,AP01_ALL_CAPS,nullptr,AP01_APP_ABI_VERSION};AppPackageView view{};
             assert(appPackageValidate(reader,limits,view)==AppPackageError::Ok);
             Ap01ManifestEntry grant{};memcpy(grant.id,view.app_id,32);memcpy(grant.digest,view.digest,32);
             grant.image_bytes=view.image_bytes+view.bss_bytes;grant.heap_bytes=view.heap_bytes;grant.stack_bytes=view.stack_bytes;
-            grant.capabilities=127;grant.pages=1;
+            grant.capabilities=view.required_services;grant.pages=1;
             apps[i].reset(new Ap01NativeAppPlatform(resident,backends[i].port(),grant));
             assert(!apps[i]->startMaintenance());assert(apps[i]->boot(reader,limits,view.digest)==R::Started);
         }
@@ -218,13 +221,16 @@ int main(int argc,char **argv){
         assert(ap01Model.activeChild==AP01_STOCK_SCREEN_COUNT+1&&ap01Model.stockEvents==0);
         ap01Model.eventKey=99;ap01Model.window->event(ap01Model.window->context,(void *)1);
         assert(ap01Model.stockEvents==1);
-        // Verify AP01_CAP_POWER gating: ungranted app (127) gets UNSUPPORTED; bad size gets INVALID.
-        Ap01PowerSnapshot ps{};
-        assert(sharedApi[0]->power.snapshot(sharedApi[0]->power.context,&ps)==AP01_APP_INVALID);
-        ps.struct_bytes=sizeof(ps);
-        assert(sharedApi[0]->power.snapshot(sharedApi[0]->power.context,&ps)==AP01_APP_UNSUPPORTED);
-        Ap01DeviceSettings ds{};ds.struct_bytes=sizeof(ds);
-        assert(sharedApi[0]->power.settings(sharedApi[0]->power.context,&ds)==AP01_APP_UNSUPPORTED);
+        Ap01PowerOps ops{};
+        assert(sharedApi[0]->query_service(apps[0].get(),AP01_SERVICE_POWER,AP01_POWER_SERVICE_VERSION,
+                                            &ops,sizeof(ops))==AP01_APP_UNSUPPORTED);
+        assert(!ops.context&&!ops.snapshot&&!ops.settings);
+        if(argc==3){
+            assert(sharedApi[1]->capabilities==AP01_CAP_POWER);
+            assert(sharedApi[1]->query_service(apps[1].get(),AP01_SERVICE_POWER,
+                                               AP01_POWER_SERVICE_VERSION,&ops,sizeof(ops))==AP01_APP_OK);
+            assert(ops.context==apps[1].get());
+        }
     }
     {
         // Verify granted AP01_CAP_POWER app reads power snapshot and device settings cleanly.
@@ -237,7 +243,7 @@ int main(int argc,char **argv){
         memset(bytes.data()+192,0,32);uint8_t hash[32];syncSha256(bytes.data(),bytes.size(),hash);
         memcpy(bytes.data()+192,hash,32);
         AppPackageReader reader{&bytes,uint32_t(bytes.size()),read};
-        AppPackageLimits limits{1u<<22,1u<<23,1u<<21,40960,AP01_ALL_CAPS,nullptr,3};AppPackageView view{};
+        AppPackageLimits limits{1u<<22,1u<<23,1u<<21,40960,AP01_ALL_CAPS,nullptr,AP01_APP_ABI_VERSION};AppPackageView view{};
         assert(appPackageValidate(reader,limits,view)==AppPackageError::Ok);
         Ap01ManifestEntry grant{};memcpy(grant.id,view.app_id,32);memcpy(grant.digest,view.digest,32);
         grant.image_bytes=view.image_bytes+view.bss_bytes;grant.heap_bytes=view.heap_bytes;grant.stack_bytes=view.stack_bytes;
@@ -245,12 +251,35 @@ int main(int argc,char **argv){
         Backend backend;Ap01NativeAppPlatform platform(21,backend.port(),grant);
         assert(platform.bindWindow(&platform,ap01ModelStock)&&platform.startMaintenance());
         const auto &tbl=platform.table();
-        Ap01PowerSnapshot ps{};ps.struct_bytes=sizeof(ps);
-        assert(tbl.power.snapshot(tbl.power.context,&ps)==AP01_APP_OK);
+        Ap01PowerOps ops{};
+        const auto query=[&](uint32_t id,uint32_t version,void *out,uint32_t bytes){
+            return tbl.query_service(&platform,id,version,out,bytes);
+        };
+        constexpr auto power=AP01_SERVICE_POWER;
+        constexpr auto v=AP01_POWER_SERVICE_VERSION;
+        assert(query(power,v,nullptr,sizeof(ops))==AP01_APP_INVALID);
+        assert(query(power,v,&ops,0)==AP01_APP_INVALID);
+        assert(query(power,v,&ops,sizeof(ops)-1)==AP01_APP_INVALID);
+        assert(query(0,v,&ops,sizeof(ops))==AP01_APP_UNSUPPORTED);
+        assert(query(power,v+1,&ops,sizeof(ops))==AP01_APP_UNSUPPORTED);
+        ap01Model.powerAvailable=false;
+        assert(query(power,v,&ops,sizeof(ops))==AP01_APP_UNSUPPORTED);
+        assert(!ops.context&&!ops.snapshot&&!ops.settings);
+        ap01Model.powerAvailable=true;
+        assert(query(power,v,&ops,sizeof(ops))==AP01_APP_OK);
+        assert(ops.context==&platform&&ops.snapshot&&ops.settings&&!ops.reserved&&!tbl.reserved_tail);
+        Ap01PowerSnapshot ps{};
+        assert(ops.snapshot(ops.context,nullptr)==AP01_APP_INVALID);
+        assert(ops.snapshot(ops.context,&ps)==AP01_APP_INVALID);
+        ps.struct_bytes=sizeof(ps);
+        assert(ops.snapshot(ops.context,&ps)==AP01_APP_OK);
         assert(ps.port_count==4&&ps.total_power_dw==650&&ps.ports[0].voltage_mv==20010&&ps.ports[0].current_ma==3250);
-        Ap01DeviceSettings ds{};ds.struct_bytes=sizeof(ds);
-        assert(tbl.power.settings(tbl.power.context,&ds)==AP01_APP_OK);
+        Ap01DeviceSettings ds{};
+        assert(ops.settings(ops.context,nullptr)==AP01_APP_INVALID);
+        assert(ops.settings(ops.context,&ds)==AP01_APP_INVALID);
+        ds.struct_bytes=sizeof(ds);
+        assert(ops.settings(ops.context,&ds)==AP01_APP_OK);
         assert(ds.backlight==75&&ds.buzzer_enabled==1&&ap01Model.powerCalls==1&&ap01Model.settingsCalls==1);
     }
-    puts("native ABI 3 platform: shared two-App service/registry, single input/poll dispatch; real package/loader/provider/host; 16 boot, maintenance-first, per-App grants, quota, immutable C binding, power capability gating and failure-retention scenarios passed (host App entry substitutes)");
+    puts("native ABI 4 platform: shared two-App service/registry, single input/poll dispatch; real package/loader/provider/host; 16 boot, maintenance-first, per-App grants, quota, immutable C binding, power capability gating and failure-retention scenarios passed (host App entry substitutes)");
 }

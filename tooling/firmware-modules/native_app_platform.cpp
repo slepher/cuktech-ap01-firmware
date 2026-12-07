@@ -62,7 +62,7 @@ Ap01NativeAppPlatform::Ap01NativeAppPlatform(uint64_t boot,const Ap01BootPort &b
     refreshWindow();
     const char *hex="0123456789abcdef";
     for(unsigned i=0;i<16;++i){uint8_t v=ap01_native_manifest[36+i];build[i*2]=hex[v>>4];build[i*2+1]=hex[v&15];}
-    api.abi_version=3;api.struct_bytes=sizeof(api);api.capabilities=validGrant?grant.capabilities:0;api.boot_id=boot;
+    api.abi_version=AP01_APP_ABI_VERSION;api.struct_bytes=sizeof(api);api.capabilities=validGrant?grant.capabilities:0;api.boot_id=boot;
     api.private_root=privateRoot;api.platform_build=build;api.app_digest=digest;
     const uint8_t *n=ap01_native_manifest+12;
     api.rom_bytes=uint32_t(n[0])|uint32_t(n[1])<<8|uint32_t(n[2])<<16|uint32_t(n[3])<<24;
@@ -87,20 +87,17 @@ Ap01NativeAppPlatform::Ap01NativeAppPlatform(uint64_t boot,const Ap01BootPort &b
         if(!(s.grant.capabilities&AP01_CAP_FILES))return AP01_APP_UNSUPPORTED;
         return s.files.writeScope(callback,argument,*result)?AP01_APP_OK:AP01_APP_PENDING;
     };
-    api.power={this,
-        [](void *p,Ap01PowerSnapshot *out)->int32_t {
-            auto &s=*(Ap01NativeAppPlatform *)p;
-            if(!out||out->struct_bytes!=sizeof(*out))return AP01_APP_INVALID;
-            if(!(s.grant.capabilities&AP01_CAP_POWER))return AP01_APP_UNSUPPORTED;
-            return ap01NativePowerSnapshot(out);
-        },
-        [](void *p,Ap01DeviceSettings *out)->int32_t {
-            auto &s=*(Ap01NativeAppPlatform *)p;
-            if(!out||out->struct_bytes!=sizeof(*out))return AP01_APP_INVALID;
-            if(!(s.grant.capabilities&AP01_CAP_POWER))return AP01_APP_UNSUPPORTED;
-            return ap01NativeDeviceSettings(out);
-        },
-        0};
+    api.query_service=[](void *p,uint32_t id,uint32_t version,void *out,uint32_t bytes)->int32_t {
+        if(!p||!out||!bytes)return AP01_APP_INVALID;
+        if(id!=AP01_SERVICE_POWER||version!=AP01_POWER_SERVICE_VERSION)return AP01_APP_UNSUPPORTED;
+        if(bytes!=sizeof(Ap01PowerOps))return AP01_APP_INVALID;
+        auto &s=*(Ap01NativeAppPlatform *)p;
+        if(!s.validGrant||!(s.grant.capabilities&AP01_CAP_POWER))return AP01_APP_UNSUPPORTED;
+        const Ap01PowerOps ops=ap01NativePowerOps(p);
+        if(!ops.snapshot)return AP01_APP_UNSUPPORTED;
+        memcpy(out,&ops,sizeof(ops));
+        return AP01_APP_OK;
+    };
     api.ui={&shared->host,&shared->apps[registryIndex],&appWindow,&ap01_lvgl,&ap01_screens,attach,
         ap01_host_current,ap01_host_retire,ap01_host_poll,ap01_host_set_blocked,ap01_host_cancel,
         ap01_host_button,ap01_host_rotate,ap01_host_short,ap01_window_active,ap01_window_visible,
@@ -208,7 +205,7 @@ bool Ap01NativeAppPlatform::readBootFile(void *p,uint32_t at,uint8_t *out,uint32
 bool Ap01NativeAppPlatform::stageFile(const char *path,const AppPackageLimits &limits){
     uint32_t empty=0;if(!bootRequest.compare_exchange_strong(empty,1,std::memory_order_acq_rel))return false;
     bootIo=ap01RomVfs();
-    if(path&&limits.abi_version==3&&bootIo.open&&bootIo.close&&bootIo.read&&bootIo.seek&&bootIo.size){
+    if(path&&limits.abi_version==AP01_APP_ABI_VERSION&&bootIo.open&&bootIo.close&&bootIo.read&&bootIo.seek&&bootIo.size){
         bootFd=bootIo.open(bootIo.context,path,0);
         if(bootFd>=0){
             int32_t bytes=bootIo.size(bootIo.context,bootFd);

@@ -1,4 +1,4 @@
-"""Build canonical AMF full-set manifests from independently built ABI 3 packages.
+"""Build canonical AMF full-set manifests from independently built ABI 4 packages.
 
 Input JSON: {sequence, apps:[{package, order, tcp, udp, tasks, pages,
 requires:{app_id: APX_content_sha256}}]}. Paths resolve relative to the JSON.
@@ -22,9 +22,9 @@ def package_info(blob):
     if len(blob) < 256 or blob[:4] != b'APX\0':
         raise ValueError('Not APX')
     u = lambda at: struct.unpack_from('<I', blob, at)[0]
-    if u(24) != 3 or u(44) > len(blob)-256 or 256+u(44)+u(112)*8 != len(blob):
-        raise ValueError('ABI 3 and exact package bounds required')
-    config = dict(abi_version=3, app_id=blob[128:160].split(b'\0')[0].decode('ascii'),
+    if u(24) != app_package.APP_ABI_VERSION or u(44) > len(blob)-256 or 256+u(44)+u(112)*8 != len(blob):
+        raise ValueError('ABI 4 and exact package bounds required')
+    config = dict(abi_version=app_package.APP_ABI_VERSION, app_id=blob[128:160].split(b'\0')[0].decode('ascii'),
         version=blob[160:192].split(b'\0')[0].decode('ascii'), text_bytes=u(52),
         ro_offset=u(56), ro_bytes=u(60), data_offset=u(64), data_bytes=u(68),
         bss_bytes=u(72), heap_bytes=u(80), stack_bytes=u(84), entries=[u(at) for at in (88,92,96)],
@@ -62,7 +62,7 @@ def manifest(config, root):
                 info['heap_bytes'],info['stack_bytes']]
         struct.pack_into('<4I12xQ5HHI',b,96,*values,info['required_services'],
             integer(item['tcp'],65535),integer(item['udp'],65535),integer(item['order'],7),
-            integer(item['tasks'],4),integer(item['pages'],32),0,3)
+            integer(item['tasks'],4),integer(item['pages'],32),0,app_package.APP_ABI_VERSION)
         if item['tasks']*256>info['stack_bytes']:raise ValueError('Task stack budget')
         entries+=b
         if not isinstance(item['requires'],dict):raise ValueError('requires must map IDs to exact package digests')

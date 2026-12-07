@@ -12,17 +12,19 @@ import struct
 HEADER = 256
 
 
+APP_ABI_VERSION = 4
+
 def package(image, config):
     required = {'app_id', 'version', 'text_bytes', 'ro_offset', 'ro_bytes', 'data_offset',
                 'data_bytes', 'bss_bytes', 'heap_bytes', 'stack_bytes', 'entries',
                 'required_services', 'fixups'}
     if set(config) - {'abi_version'} != required:
         raise ValueError('Exact APX manifest fields required: ' + ', '.join(sorted(required)))
-    abi = config.get('abi_version', 3)
-    if type(abi) is not int or abi != 3:
-        raise ValueError('Only App ABI 3 is supported')
+    abi = config.get('abi_version', APP_ABI_VERSION)
+    if type(abi) is not int or abi != APP_ABI_VERSION:
+        raise ValueError('Only App ABI 4 is supported')
     if len(config['entries']) != 3:
-        raise ValueError('ABI 3 requires start/event/health')
+        raise ValueError('ABI 4 requires start/event/health')
     integers = [config[k] for k in required - {'app_id','version','entries','fixups','required_services'}]
     integers += config['entries']
     for fix in config['fixups']:

@@ -18,11 +18,11 @@ struct Ap01NativePowerMemory {
     uint16_t avg_power_dw;          // gTotalAvgPower (0.1 W)
     uint16_t charger_pid;           // gUsbIfaceFixedInfo.PID
     uint8_t  charger_model;         // gChargerModelType
-    uint8_t  temp_adc_mapped;       // gPortTempAdc
+    int8_t   usbc_temp_c;
+    int8_t   pogo_temp_c;
 };
 
 int32_t ap01ReadPowerFromMemory(const Ap01NativePowerMemory &mem, Ap01PowerSnapshot *out);
 int32_t ap01ReadSettingsFromMemory(const uint8_t *specProp256, Ap01DeviceSettings *out);
 
-int32_t ap01NativePowerSnapshot(Ap01PowerSnapshot *out);
-int32_t ap01NativeDeviceSettings(Ap01DeviceSettings *out);
+Ap01PowerOps ap01NativePowerOps(void *context);

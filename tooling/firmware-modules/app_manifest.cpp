@@ -37,7 +37,7 @@ E ap01ReadManifest(const AppPackageReader &r,const Ap01ManifestLimits &limits,Ap
         if(!zero(b+112,12))return E::Header;
         e.capabilities=u64(b+124);
         e.tcp=u16(b+132);e.udp=u16(b+134);e.order=u16(b+136);e.tasks=u16(b+138);e.pages=u16(b+140);
-        if(u16(b+142)||u32(b+144)!=3||!zero(b+148,12))return E::Header;
+        if(u16(b+142)||u32(b+144)!=AP01_APP_ABI_VERSION||!zero(b+148,12))return E::Header;
         if(e.order>=count||(orders&(1u<<e.order)))return E::Order;
         orders|=1u<<e.order;out.order[e.order]=uint8_t(i);
         if(e.package_bytes<256||!e.image_bytes||e.stack_bytes<256||(e.stack_bytes&15)||
@@ -74,7 +74,7 @@ E ap01CheckManifestPackages(const Ap01Manifest &m,const Ap01ManifestPackages &io
 E ap01CheckManifestPackage(const Ap01ManifestEntry &e,const AppPackageReader &reader){
     uint64_t memory=uint64_t(e.image_bytes)+e.heap_bytes+e.stack_bytes;
     AppPackageView view{};AppPackageError result=AppPackageError::Budget;
-    if(memory<=UINT32_MAX){AppPackageLimits limit{e.package_bytes,uint32_t(memory),e.heap_bytes,e.stack_bytes,e.capabilities,e.id,3};
+    if(memory<=UINT32_MAX){AppPackageLimits limit{e.package_bytes,uint32_t(memory),e.heap_bytes,e.stack_bytes,e.capabilities,e.id,AP01_APP_ABI_VERSION};
         result=appPackageValidate(reader,limit,view);}
     bool same=result==AppPackageError::Ok&&reader.size==e.package_bytes&&
         !strcmp(e.version,view.version)&&!memcmp(e.digest,view.digest,32)&&

@@ -122,7 +122,7 @@ static uintptr_t execAddress=0;static unsigned execAllocations=0,execReleases=0;
 static void *fakeExecAllocate(size_t){++execAllocations;return (void *)execAddress;}
 static void fakeExecRelease(void *){++execReleases;}
 static void executableMemory(){
-    AppPackageView view{};view.abi_version=3;view.image_bytes=64;view.text_bytes=32;view.bss_bytes=32;
+    AppPackageView view{};view.abi_version=AP01_APP_ABI_VERSION;view.image_bytes=64;view.text_bytes=32;view.bss_bytes=32;
     Ap01NativeExecMemory memory(222,fakeExecAllocate,fakeExecRelease);auto port=memory.port();
     Ap01BootMemory out{};
     for(uintptr_t address:{uintptr_t(0),uintptr_t(0x6302f270),uintptr_t(0xa83fffc0),uintptr_t(0xa8400000)}){
@@ -136,7 +136,7 @@ static void executableMemory(){
     unsigned calls=execAllocations;assert(!port.reserve(port.context,view,out)&&execAllocations==calls);
     Ap01NativeExecMemory other(4096,fakeExecAllocate,fakeExecRelease);auto p=other.port();
     view.bss_bytes=UINT32_MAX;assert(!p.reserve(p.context,view,out));view.bss_bytes=32;
-    view.abi_version=2;assert(!p.reserve(p.context,view,out));view.abi_version=3;
+    view.abi_version=2;assert(!p.reserve(p.context,view,out));view.abi_version=AP01_APP_ABI_VERSION;
     for(unsigned i=0;i<8;++i){execAddress=0xa8010000+256*i;assert(p.reserve(p.context,view,out));}
     assert(!p.reserve(p.context,view,out));
     Ap01AppEntries entries{};assert(!p.publish(p.context,first,view,entries));

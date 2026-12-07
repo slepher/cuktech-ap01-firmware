@@ -34,7 +34,7 @@ AppPackageError appPackageValidate(const AppPackageReader &, const AppPackageLim
 // No allocation or execution. Validates before touching caller-owned memory.
 // base is the actual RV32 load address; host tests may supply synthetic addresses.
 // On I/O failure after copying begins the copied region is cleared; never invoke it.
-// The execution backend must synchronize caches. ABI 3 images live until reboot.
+// The execution backend must synchronize caches. ABI 4 images live until reboot.
 AppPackageError appPackageLoad(const AppPackageReader &, const AppPackageLimits &, uint8_t *memory,
                    uint32_t capacity, uint32_t base, AppPackageView &);
 const char *appPackageErrorName(AppPackageError);

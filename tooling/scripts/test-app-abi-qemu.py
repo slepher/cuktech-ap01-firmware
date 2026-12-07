@@ -1,4 +1,4 @@
-"""Execute ABI 3 APP_PACKAGE loading and lifecycle in james.local Docker QEMU.
+"""Execute ABI 4 APP_PACKAGE loading and lifecycle in james.local Docker QEMU.
 
 Uses the historical runner's bounded GDB transport, not a new board model.
 No real ROM boot, cache coherence, MPU, device access or App capacity claim.

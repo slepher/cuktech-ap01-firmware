@@ -28,7 +28,7 @@ int main() {
     snap.flags = 0xdeadbeefu;
     assert(ap01ReadPowerFromMemory(empty, &snap) == AP01_APP_OK);
     assert(snap.struct_bytes == sizeof(snap) && snap.flags == 0 && snap.port_count == 0);
-    assert(snap.power_mode == AP01_POWER_MODE_AI);
+    assert(snap.power_mode == AP01_POWER_MODE_UNKNOWN);
 
     // 3. Full 4-port telemetry + untruncated 100W cap + AVS remap on C1/C2 only + clamping
     uint8_t runtime[4 * 8]{};
@@ -86,24 +86,39 @@ int main() {
     full.avg_power_dw = 1520;
     full.charger_pid = 0x1208;
     full.charger_model = 4;
-    full.temp_adc_mapped = 42;
+    full.usbc_temp_c = -12;
+    full.pogo_temp_c = -5;
 
     snap.struct_bytes = sizeof(snap);
     assert(ap01ReadPowerFromMemory(full, &snap) == AP01_APP_OK);
-    assert(snap.flags == (AP01_POWER_FLAG_RUNTIME | AP01_POWER_FLAG_CAP | AP01_POWER_FLAG_SHOW));
+    assert(snap.flags == (AP01_POWER_FLAG_ELECTRICAL | AP01_POWER_FLAG_PROTOCOL | AP01_POWER_FLAG_SUMMARY));
     assert(snap.port_count == 4);
     assert(snap.power_mode == AP01_POWER_MODE_BALANCED);
     assert(snap.total_power_dw == 1741 && snap.avg_power_dw == 1520);
-    assert(snap.charger_pid == 0x1208 && snap.charger_model == 4 && snap.temp_adc_mapped == 42);
+    assert(snap.charger_pid == 0x1208 && snap.charger_model == 4 && snap.usbc_temp_c == -12 && snap.pogo_temp_c == -5);
 
     assert(snap.ports[0].voltage_mv == 19540 && snap.ports[0].current_ma == 4820);
+    assert(snap.ports[0].status_flags == 0x0403 && snap.ports[0].power_cap_tier == 8);
     assert(snap.ports[0].negotiated_cw == 10000 && snap.ports[0].protocol == AP01_PROTO_PPS);
     assert(snap.ports[0].protocol_sub == 0x11 && snap.ports[0].power_dw == 942);
-    assert(snap.ports[0].port_switch == 1 && snap.ports[0].anxin_mode == 1 && snap.ports[0].connected == 1);
+    assert(snap.ports[0].allocated_cap_dw == 1 && snap.ports[0].anxin_mode == 1 && snap.ports[0].connected == 1);
 
     assert(snap.ports[1].protocol == AP01_PROTO_AVS && snap.ports[1].negotiated_cw == 11);
     assert(snap.ports[2].protocol == AP01_PROTO_PD && snap.ports[2].negotiated_cw == 11);
     assert(snap.ports[3].protocol == AP01_PROTO_UFCS && snap.ports[3].negotiated_cw == 3300);
+
+    Ap01NativePowerMemory summary{};
+    summary.show_header = dummyHdr;
+    summary.show_count = 1;
+    summary.show_total_dw = 942;
+    assert(ap01ReadPowerFromMemory(summary, &snap) == AP01_APP_OK);
+    assert(snap.flags == AP01_POWER_FLAG_SUMMARY && snap.total_power_dw == 942 && snap.port_count == 0);
+    summary.show_items = showItems;
+    putU16(showItems + 16, 10000);
+    showItems[18] = AP01_PROTO_PPS;
+    assert(ap01ReadPowerFromMemory(summary, &snap) == AP01_APP_OK);
+    assert(snap.flags == AP01_POWER_FLAG_SUMMARY && snap.port_count == 1);
+    assert(snap.ports[0].negotiated_cw == 10000 && snap.ports[0].protocol == AP01_PROTO_PPS);
 
     // 4. Device settings snapshot + null/size checks
     Ap01DeviceSettings cfg{};

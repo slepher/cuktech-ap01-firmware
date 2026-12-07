@@ -8,7 +8,7 @@
 #include <time.h>
 #include <stdio.h>
 namespace std {const nothrow_t nothrow{};}
-// Test-only reuse of the validated arena; production ABI 3 still uses ROM malloc.
+// Test-only reuse of the validated arena; production ABI 4 still uses ROM malloc.
 // QEMU maps this arena through 0xa83fffff, not the old bump limit 0xa8500000.
 static Ap01ModelHeap &modelHeap(){
     alignas(Ap01ModelHeap) static uint8_t storage[sizeof(Ap01ModelHeap)];
@@ -55,7 +55,7 @@ extern "C" __attribute__((section(".text.guest_entry"))) int guest_entry(uint32_
     ap01Model=Ap01ModelPlatform{};ap01Model.package=package;ap01Model.packageBytes=bytes;
     auto *platform=new Ap01NativeAppPlatform(42,{(void *)base,nullptr,reserve,publish});
     CHECK(platform&&platform->bindWindow((void *)1,ap01ModelStock));
-    AppPackageLimits limits{1u<<22,1u<<23,1u<<21,40960,AP01_CODEX_CAPS,"codex_status",3};
+    AppPackageLimits limits{1u<<22,1u<<23,1u<<21,40960,AP01_CODEX_CAPS,"codex_status",AP01_APP_ABI_VERSION};
     CHECK(platform->stageFile("/resource/app-current.apx",limits));
     platform->poll(platform);CHECK(!platform->execution().entered()&&ap01Model.taskCount==0);
     CHECK(platform->startMaintenance());platform->poll(platform);

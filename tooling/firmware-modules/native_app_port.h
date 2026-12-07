@@ -6,7 +6,7 @@ struct Ap01MaintenanceBridge {
     int (*principal)(void *,const char *,char out[65])=nullptr;
     Ap01HttpReply (*pairing)(void *,const Ap01HttpRequest &,uint64_t)=nullptr;
     bool (*online)(void *)=nullptr;
-    // Resident ABI 3 adapter only: its VFS mutations take the platform lease.
+    // Resident ABI 4 adapter only: its VFS mutations take the platform lease.
     // Legacy bindings retain the maintenance handler's outer operation lock.
     bool coordinatesWrites=false;
 };

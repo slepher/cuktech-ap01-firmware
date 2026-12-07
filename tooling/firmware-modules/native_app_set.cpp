@@ -20,5 +20,5 @@ bool Ap01NativeAppSet::prepare(void *p,const Ap01ManifestEntry &entry,Ap01AppBoo
     app.reset(new(std::nothrow) Ap01NativeAppPlatform(s.resident,s.backend,entry));
     if(!app)return false;
     ++s.count;loader=&app->execution();api=&app->table();context=app.get();
-    return api->abi_version==3;
+    return api->abi_version==AP01_APP_ABI_VERSION;
 }

@@ -19,7 +19,7 @@ R Ap01AppSetBoot::boot(const AppPackageReader &reader,const uint8_t expected[32]
         uint64_t memory=uint64_t(entry.image_bytes)+entry.heap_bytes+entry.stack_bytes;
         // Preflight already checked this sum fits APP_PACKAGE's uint32 limit.
         AppPackageLimits budget{entry.package_bytes,uint32_t(memory),entry.heap_bytes,entry.stack_bytes,
-                          entry.capabilities,entry.id,3};
+                          entry.capabilities,entry.id,AP01_APP_ABI_VERSION};
         auto result=loaders[i]->boot(package,budget,entry.digest,*api,context);
         port.packages.close(port.packages.context,package);
         if(result!=Ap01BootResult::Started)return R::Start;

@@ -28,6 +28,7 @@ struct Ap01ModelPlatform {
     const uint8_t *httpInput=nullptr;uint32_t httpLength=0,httpRead=0;
     uint8_t *httpOutput=nullptr;uint32_t httpCapacity=0,httpWritten=0,httpCloses=0;
     bool httpQueued=false,httpActive=false;
+    bool powerAvailable=true;
     Ap01PowerSnapshot powerSnapshot{};
     Ap01DeviceSettings deviceSettings{};
     unsigned powerCalls=0,settingsCalls=0;

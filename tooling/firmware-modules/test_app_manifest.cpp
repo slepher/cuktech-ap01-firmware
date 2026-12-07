@@ -43,7 +43,7 @@ struct Boot {
         Ap01AppBoot loader{Ap01BootPort{this,ready,reserve,publish}};
     } slots[2];
     Boot(const std::vector<uint8_t> &a,const std::vector<uint8_t> &b){packages.files[0].bytes=a;packages.files[1].bytes=b;
-        for(unsigned i=0;i<2;++i){slots[i].owner=this;slots[i].index=i;slots[i].api.abi_version=3;
+        for(unsigned i=0;i<2;++i){slots[i].owner=this;slots[i].index=i;slots[i].api.abi_version=AP01_APP_ABI_VERSION;
             slots[i].api.struct_bytes=sizeof(Ap01PlatformApi);slots[i].api.capabilities=127;}}
     static bool open(void *p,const Ap01ManifestEntry &e,AppPackageReader &r){return Packages::open(&((Boot *)p)->packages,e,r);}
     static void close(void *p,AppPackageReader &r){Packages::close(&((Boot *)p)->packages,r);}

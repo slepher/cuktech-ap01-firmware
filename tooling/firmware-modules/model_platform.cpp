@@ -144,16 +144,20 @@ void color(void *,uint32_t){}
 void font(void *,const void *){}
 }
 Ap01VfsOps ap01RomVfs(){return {&ap01Model,prepare,open,close,read,write,seek,size,exists,makeDirectory,pathWrite,rename,capacity};}
-#if !defined(__riscv)
-int32_t ap01NativePowerSnapshot(Ap01PowerSnapshot *out){
-    if(!out||out->struct_bytes!=sizeof(*out))return AP01_APP_INVALID;
-    ++ap01Model.powerCalls;*out=ap01Model.powerSnapshot;out->struct_bytes=sizeof(*out);return AP01_APP_OK;
+Ap01PowerOps ap01NativePowerOps(void *context){
+    if(!ap01Model.powerAvailable)return {};
+    return {context,
+        [](void *,Ap01PowerSnapshot *out)->int32_t{
+            if(!out||out->struct_bytes!=sizeof(*out))return AP01_APP_INVALID;
+            ++ap01Model.powerCalls;*out=ap01Model.powerSnapshot;out->struct_bytes=sizeof(*out);
+            return AP01_APP_OK;
+        },
+        [](void *,Ap01DeviceSettings *out)->int32_t{
+            if(!out||out->struct_bytes!=sizeof(*out))return AP01_APP_INVALID;
+            ++ap01Model.settingsCalls;*out=ap01Model.deviceSettings;out->struct_bytes=sizeof(*out);
+            return AP01_APP_OK;
+        },0};
 }
-int32_t ap01NativeDeviceSettings(Ap01DeviceSettings *out){
-    if(!out||out->struct_bytes!=sizeof(*out))return AP01_APP_INVALID;
-    ++ap01Model.settingsCalls;*out=ap01Model.deviceSettings;out->struct_bytes=sizeof(*out);return AP01_APP_OK;
-}
-#endif
 void Ap01NativeServices::bootEvent(Ap01BootEvent,int32_t){}
 bool Ap01NativeServices::startBootDiagnostics(uint64_t){return false;}
 #if defined(__riscv)

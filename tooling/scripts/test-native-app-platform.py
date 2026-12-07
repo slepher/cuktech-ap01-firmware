@@ -1,9 +1,9 @@
-"""Exercise resident ABI 3 platform with a real package and explicit host-only App entries."""
+"""Exercise resident ABI 4 platform with a real package and explicit host-only App entries."""
 import argparse,json,subprocess
 from pathlib import Path
 import native_build as native
 p=argparse.ArgumentParser(description=__doc__);p.add_argument('--out',type=Path,required=True)
-p.add_argument('--package',type=Path,required=True);a=p.parse_args()
+p.add_argument('--package',type=Path,required=True);p.add_argument('--power-package',type=Path);a=p.parse_args()
 if not a.out.is_dir():p.error('Precreate output directory')
 names=['native_app_platform.cpp','app_boot.cpp','app_binding.cpp','app_files.cpp',
        'app_network.cpp','app_package.cpp','native_sha256.cpp','model_platform.cpp','test_native_app_platform.cpp']
@@ -13,7 +13,9 @@ binary=a.out.resolve()/'test-native-app-platform';report=a.out/'native-app-platf
 native.write_json(report,{'passed':False})
 subprocess.run(['clang++','-std=c++17','-g','-Wall','-Wextra','-Werror','-fsanitize=address,undefined',
                 *map(str,sources),str(host),'-o',str(binary)],check=True)
-result=subprocess.check_output([str(binary),str(a.package.resolve())],text=True,timeout=30)
+command=[str(binary),str(a.package.resolve())]
+if a.power_package:command.append(str(a.power_package.resolve()))
+result=subprocess.check_output(command,text=True,timeout=30)
 registry_test=a.out.resolve()/'test-screen-host'
 subprocess.run(['clang','-std=c11','-g','-Wall','-Wextra','-Werror','-fsanitize=address,undefined',
                str(native.MODULES/'test_screen_host.c'),str(host),'-o',str(registry_test)],check=True)
@@ -51,6 +53,7 @@ subprocess.run(['clang++','-std=c++17','-g','-Wall','-Wextra','-Werror','-fsanit
 result+=subprocess.check_output([str(power_test)],text=True,timeout=30)
 sources.extend(native.MODULES/n for n in ('app_power_api.h','native_power.h','native_power.cpp','test_native_power.cpp'))
 native.write_json(report,{'passed':True,'checks':result.strip(),'package_sha256':native.sha(a.package),
+                          'power_package_sha256':native.sha(a.power_package) if a.power_package else None,
                           'app_instructions_executed':False,'device_accessed':False,
                           'sources':{s.name:native.sha(s) for s in sources},
                           'substitutes':['App entries','native maintenance listener','ROM I/O/LVGL/threads']})

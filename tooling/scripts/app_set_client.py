@@ -4,11 +4,11 @@ import importlib.util
 from pathlib import Path
 import re
 import struct
+from app_package import APP_ABI_VERSION
 
 _spec = importlib.util.spec_from_file_location('amf_builder', Path(__file__).with_name('app-manifest.py'))
 _builder = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_builder)
-
 
 def _text(raw):
     text = raw.split(b'\0', 1)[0]
@@ -34,7 +34,7 @@ def inspect_manifest(blob):
         app_id, app_version = _text(raw[:32]), _text(raw[32:64])
         values = struct.unpack_from('<4I12xQ5HHI', raw, 96)
         package_bytes, image_bytes, heap, stack, capabilities, tcp, udp, order, tasks, pages, reserved, abi = values
-        if (app_id in ('.', '..') or reserved or abi != 3 or order >= count or tasks > 4 or pages > 32
+        if (app_id in ('.', '..') or reserved or abi != APP_ABI_VERSION or order >= count or tasks > 4 or pages > 32
                 or package_bytes < 256 or not image_bytes or stack < 256 or stack & 15
                 or raw[148:] != bytes(12) or any(raw[112:124])
                 or tasks*256 > stack

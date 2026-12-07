@@ -1,4 +1,4 @@
-"""Build model-only guest executing an existing real ABI 3 package."""
+"""Build model-only guest executing an existing real ABI 4 package."""
 import argparse,json,subprocess,shutil,struct,zlib
 from pathlib import Path
 import native_build as native

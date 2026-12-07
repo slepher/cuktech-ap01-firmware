@@ -81,7 +81,7 @@ bool Ap01Maintenance::manualAuth(const Ap01HttpRequest &request, uint64_t now, A
 
 Ap01HttpReply Ap01Maintenance::handle(const Ap01HttpRequest &request,uint64_t now) {
     bool observation=!strcmp(request.method,"GET")&&(!strcmp(request.path,"/health")||!strcmp(request.path,"/api/maintenance/status"));
-    // ABI 3 pairing calls back through the coordinated VFS. Holding the same
+    // ABI 4 pairing calls back through the coordinated VFS. Holding the same
     // non-recursive operation lock here would reject every pairing write.
     bool delegated=bridge.coordinatesWrites&&!strncmp(request.path,"/api/pairing",12);
     if(!observation&&!delegated&&port.enterOperation){

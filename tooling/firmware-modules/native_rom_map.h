@@ -145,6 +145,7 @@
 #define AP01_ROM_ADDRESS_0x62fcae98 0x62fcae98
 #define AP01_ROM_ADDRESS_0x62fcaea0 0x62fcaea0
 #define AP01_ROM_ADDRESS_0x62fcb892 0x62fcb892
+#define AP01_ROM_ADDRESS_0x62fcb893 0x62fcb893
 #define AP01_ROM_ADDRESS_0x62fcb930 0x62fcb930
 #define AP01_ROM_ADDRESS_0x62fcba5d 0x62fcba5d
 #define AP01_ROM_ADDRESS_0x62fcba60 0x62fcba60

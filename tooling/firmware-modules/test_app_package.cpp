@@ -25,7 +25,7 @@ static void seal(std::vector<uint8_t> &p) {
 }
 static std::vector<uint8_t> fixture() {
     std::vector<uint8_t> p(320);memcpy(p.data(),"APX\0",4);
-    const uint32_t words[]={1,256,320,1,1,3,0,1,0,256,48,0,16,16,16,32,16,16,16,128,256,
+    const uint32_t words[]={1,256,320,1,1,AP01_APP_ABI_VERSION,0,1,0,256,48,0,16,16,16,32,16,16,16,128,256,
                             0,2,4,0,0,304,2};
     for(unsigned i=0;i<sizeof(words)/sizeof(*words);++i)put(p.data()+4+4*i,words[i]);
     memcpy(p.data()+128,"test.app",9);memcpy(p.data()+160,"1.0.0",6);
@@ -47,7 +47,7 @@ static void run() {
     const struct {unsigned offset;uint32_t value;AppPackageError error;} cases[]={
         {0,0,AppPackageError::Header},{4,2,AppPackageError::Header},{8,112,AppPackageError::Header},
         {12,319,AppPackageError::Header},{16,99,AppPackageError::Target},{20,99,AppPackageError::Target},
-        {24,99,AppPackageError::Abi},{28,1,AppPackageError::Abi},{32,2,AppPackageError::Services},
+        {24,3,AppPackageError::Abi},{28,1,AppPackageError::Abi},{32,2,AppPackageError::Services},
         {36,1,AppPackageError::Services},{40,252,AppPackageError::Bounds},{44,0xffffffff,AppPackageError::Bounds},
         {48,4,AppPackageError::Bounds},{52,0,AppPackageError::Bounds},{56,15,AppPackageError::Bounds},
         {60,32,AppPackageError::Bounds},{64,16,AppPackageError::Bounds},{68,0xffffffff,AppPackageError::Bounds},
@@ -90,7 +90,7 @@ static void run() {
     assert(appPackageLoad(input.reader(),l,memory,64,0x62fc0000,view)==AppPackageError::Abi);
     input.bytes=fixture();
     assert(appPackageLoad(input.reader(),l,memory,64,0x62fc0000,view)==AppPackageError::Ok);
-    assert(view.abi_version==3&&view.entries[2]==4);
+    assert(view.abi_version==AP01_APP_ABI_VERSION&&view.entries[2]==4);
     for(unsigned offset:{100u,104u}) {
         put(input.bytes.data()+offset,2);seal(input.bytes);
         memset(memory,0xa5,64);
@@ -126,7 +126,7 @@ int main(int argc,char **argv) {
                     assert(get(memory.data()+get(record))==base+get(record+4));
                 }
             }
-            puts("real ABI 3 package: production loader two synthetic bases, every fixup/BSS/guard checked; no execution");
+            puts("real ABI 4 package: production loader two synthetic bases, every fixup/BSS/guard checked; no execution");
         }
         return error==AppPackageError::Ok?0:1;
     }

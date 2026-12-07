@@ -13,7 +13,8 @@ extern "C" {
  * snapshot callable by the supervisor concurrently with App work.
  * A failed start may already have published callbacks: never free its image.
  */
-#define AP01_APP_ABI_VERSION 3u
+#define AP01_APP_ABI_VERSION 4u
+enum { AP01_SERVICE_POWER = 1u };
 enum {
     AP01_APP_OK = 0,
     AP01_APP_PENDING = 1,
@@ -34,7 +35,7 @@ typedef struct Ap01PlatformApi Ap01PlatformApi;
 typedef int32_t (*Ap01AppStart)(const Ap01PlatformApi *api,
                                 void *app_context, void **out_instance);
 /* Payload is borrowed for this call; retain only an App-owned copy. Event IDs
- * for ABI 3.0: 1=tick (null/0), 2=native UI event (borrowed pointer/0),
+ * for ABI 4: 1=tick (null/0), 2=native UI event (borrowed pointer/0),
  * 3=window rebound (null/0, platform window already bound). UI capability required.
  * An App with no event handling still supplies a no-op entry returning OK.
  */

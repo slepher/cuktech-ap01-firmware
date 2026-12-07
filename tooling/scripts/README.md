@@ -1,20 +1,20 @@
 # AP01 固件构建与诊断工具
 
-当前基础平台为原厂 1.0.2_0055，只构建 0055，App 只支持 ABI 3。文件名不带 ROM 版本；`--target` 当前只接受 `0055`。默认原件由 `rom_target.py` 读取 `../rom-targets/current.json`，严格核对大小、SHA256 和补丁原字节。
+当前基础平台为原厂 1.0.2_0055，只构建 0055，App 只支持 ABI 4。文件名不带 ROM 版本；`--target` 当前只接受 `0055`。默认原件由 `rom_target.py` 读取 `../rom-targets/current.json`，严格核对大小、SHA256 和补丁原字节。
 
 | 入口 | 用途 |
 | --- | --- |
 | `build-firmware.py` | 基版或 `--boot-app` 应用版，支持 audit/link/rom 分阶段 |
-| `build-app.py` | 从 `--app-config` 构建独立 ABI 3 APX 包 |
+| `build-app.py` | 从 `--app-config` 构建独立 ABI 4 APX 包 |
 | `build-native-app-rom.py` | 打包已审计、目标一致的 ROM 产物 |
 | `app-set-client.py` | 集合更新；共享 HTTP/回执逻辑在 `app_client_common.py` |
 | `diagnostic-client.py` | 设备码认证的只读诊断 |
 | `download_official.py` | 官方查询下载，默认要求 0055，也可显式查询最新版本 |
 | `test-rom-target.py` / `test-native-rom.py` | 原件身份、补丁边界、地址覆盖和 ABI 指令核对 |
-| `test-app-package.py` | ABI 3 包校验、加载、损坏拒绝和 SHA256 |
+| `test-app-package.py` | ABI 4 包校验、加载、损坏拒绝和 SHA256 |
 | `test-native-app-platform.py` / `test-native-app-set.py` | 平台和集合的宿主验证 |
 | `test-platform-independence.py` | 无兄弟仓库的独立完整构建 |
-| `build-app-guest.py` / `test-app-abi-qemu.py` | 仅 ABI 3 的 QEMU 模型构建／执行 |
+| `build-app-guest.py` / `test-app-abi-qemu.py` | 仅 ABI 4 的 QEMU 模型构建／执行 |
 
 构建示例见仓库 [README](../../README.md)。RV32 工具链通过 `--tool-prefix` 显式指定。真实 App 打包还使用 pyelftools。
 

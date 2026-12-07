@@ -63,9 +63,9 @@ def main():
             raise AssertionError(('accepted invalid manifest', change))
     path = out / 'golden.apx';path.write_bytes(golden)
     subprocess.run([str(binary), '--package', str(path)], check=True)
-    direct_config = dict(config, abi_version=3, entries=[0, 2, 4])
+    direct_config = dict(config, abi_version=app_package.APP_ABI_VERSION, entries=[0, 2, 4])
     assert app_package.package(image, direct_config) == golden
-    for change in (dict(abi_version=2), dict(abi_version=4), dict(abi_version=True), dict(entries=[0, 2, 4, 0, 0])):
+    for change in (dict(abi_version=2), dict(abi_version=3), dict(abi_version=True), dict(entries=[0, 2, 4, 0, 0])):
         try:
             app_package.package(image, dict(direct_config, **change))
         except ValueError:
@@ -77,7 +77,7 @@ def main():
               'writer_rejections': len(bad_configs),
               'golden_bytes': len(golden), 'golden_file_sha256': hashlib.sha256(golden).hexdigest(),
               'golden_content_sha256': golden[192:224].hex(), 'hardware_verified': False,
-              'abi': {'version': 3,
+              'abi': {'version': app_package.APP_ABI_VERSION,
                              'unsupported_abi_rejected': True, 'reserved_entries_rejected': True},
               'sources': {s.name: hashlib.sha256(s.read_bytes()).hexdigest() for s in sources}}
     if args.tool_prefix:

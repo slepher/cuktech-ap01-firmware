@@ -5,8 +5,8 @@
 #include <time.h>
 namespace {const Ap01PlatformApi *api;void *context;}
 extern "C" int ap01BindRuntime(const Ap01PlatformApi *p,void *c){
-    if(api||!p||!c||p->abi_version!=3||
-       p->struct_bytes!=sizeof(*p)||!p->write_scope||
+    if(api||!p||!c||p->abi_version!=AP01_APP_ABI_VERSION||
+       p->struct_bytes<sizeof(*p)||!p->write_scope||!p->query_service||
        (p->capabilities&AP01_CODEX_CAPS)!=AP01_CODEX_CAPS||!p->private_root||
        !p->platform_build||!p->app_digest||!p->rom_bytes||
        !p->boot_id||!p->now_ms||!p->pause_ms||!p->random||!p->mac||!p->utc_seconds||

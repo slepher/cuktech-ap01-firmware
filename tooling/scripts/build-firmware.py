@@ -1,4 +1,4 @@
-"""Build the AP01 platform base or ABI 3 App-loading firmware."""
+"""Build the AP01 platform base or ABI 4 App-loading firmware."""
 from pathlib import Path
 import argparse
 import json
@@ -17,7 +17,7 @@ def main():
     parser.add_argument('--tool-prefix')
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--app-source-dir', type=Path, help='Compatibility: package existing audited/linked build')
-    group.add_argument('--boot-app', action='store_true', help='Build resident ABI 3 journal-selected boot platform (retained RAM execution backend; hardware acceptance pending)')
+    group.add_argument('--boot-app', action='store_true', help='Build resident ABI 4 journal-selected boot platform (retained RAM execution backend; hardware acceptance pending)')
     parser.add_argument('--stage', choices=('audit', 'link', 'rom'), default='rom')
     parser.add_argument('--json-header', type=Path, help='Explicit ArduinoJson src override')
     args = parser.parse_args()

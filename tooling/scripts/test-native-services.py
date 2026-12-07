@@ -1,4 +1,4 @@
-"""Run ABI 3 service ownership and independent maintenance routing; no device I/O."""
+"""Run ABI 4 service ownership and independent maintenance routing; no device I/O."""
 import argparse
 import hashlib
 import json

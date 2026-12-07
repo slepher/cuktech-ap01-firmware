@@ -19,26 +19,28 @@ int32_t ap01ReadPowerFromMemory(const Ap01NativePowerMemory &mem, Ap01PowerSnaps
 
     uint8_t count = mem.port_count;
     if (count > AP01_POWER_MAX_PORTS) count = AP01_POWER_MAX_PORTS;
-    out->port_count = count;
-    out->power_mode = uint8_t(mem.raw_power_mode + 1u);
+
     out->avg_power_dw = mem.avg_power_dw;
     out->charger_pid = mem.charger_pid;
     out->charger_model = mem.charger_model;
-    out->temp_adc_mapped = mem.temp_adc_mapped;
+    out->usbc_temp_c = mem.usbc_temp_c;
+    out->pogo_temp_c = mem.pogo_temp_c;
 
-    if (mem.runtime_entries) {
-        out->flags |= AP01_POWER_FLAG_RUNTIME;
+    if (mem.runtime_entries && count) {
+        out->port_count = count;
+        out->flags |= AP01_POWER_FLAG_ELECTRICAL;
         for (uint8_t i = 0; i < count; ++i) {
             const uint8_t *entry = mem.runtime_entries + size_t(i) * kRuntimeStride;
             out->ports[i].voltage_mv = readU16(entry + 0);
             out->ports[i].current_ma = readU16(entry + 2);
             out->ports[i].status_flags = readU16(entry + 4);
-            out->ports[i].runtime_proto_byte = entry[7];
+            out->ports[i].power_cap_tier = entry[7];
         }
     }
 
-    if (mem.cap_entries) {
-        out->flags |= AP01_POWER_FLAG_CAP;
+    if (mem.cap_entries && count) {
+        out->port_count = count;
+        out->flags |= AP01_POWER_FLAG_PROTOCOL;
         for (uint8_t i = 0; i < count; ++i) {
             const uint8_t *entry = mem.cap_entries + size_t(i) * kCapStride;
             uint8_t proto = entry[0];
@@ -54,7 +56,7 @@ int32_t ap01ReadPowerFromMemory(const Ap01NativePowerMemory &mem, Ap01PowerSnaps
     }
 
     if (mem.show_header) {
-        out->flags |= AP01_POWER_FLAG_SHOW;
+        out->flags |= AP01_POWER_FLAG_SUMMARY;
         out->total_power_dw = mem.show_total_dw;
         uint8_t showCount = mem.show_count;
         if (showCount > AP01_POWER_MAX_PORTS) showCount = AP01_POWER_MAX_PORTS;
@@ -62,16 +64,19 @@ int32_t ap01ReadPowerFromMemory(const Ap01NativePowerMemory &mem, Ap01PowerSnaps
             for (uint8_t i = 0; i < showCount; ++i) {
                 const uint8_t *item = mem.show_items + size_t(i) * kShowItemStride;
                 out->ports[i].power_dw = readU16(item + 8);
-                out->ports[i].port_switch = readU16(item + 10);
+                out->ports[i].allocated_cap_dw = readU16(item + 10);
                 out->ports[i].anxin_mode = item[12];
                 out->ports[i].connected = item[13];
-                if (!mem.cap_entries) {
+                if (!mem.cap_entries || i >= count) {
                     out->ports[i].negotiated_cw = readU16(item + 16);
                     out->ports[i].protocol = item[18];
                 }
             }
-            if (out->port_count == 0) out->port_count = showCount;
+            if (out->port_count < showCount) out->port_count = showCount;
         }
+    }
+    if (out->flags && mem.raw_power_mode < AP01_POWER_MODE_CUSTOM) {
+        out->power_mode = uint8_t(mem.raw_power_mode + 1u);
     }
     return AP01_APP_OK;
 }
@@ -98,7 +103,10 @@ int32_t ap01ReadSettingsFromMemory(const uint8_t *specProp256, Ap01DeviceSetting
 }
 
 #ifdef __riscv
-int32_t ap01NativePowerSnapshot(Ap01PowerSnapshot *out) {
+#if defined(AP01_ROM_ADDRESS_0x62fcae98)
+namespace {
+int32_t snapshot(void *, Ap01PowerSnapshot *out) {
+    if (!out || out->struct_bytes != sizeof(*out)) return AP01_APP_INVALID;
     Ap01NativePowerMemory mem{};
     mem.runtime_entries = *(const uint8_t * const volatile *)AP01_ROM_ADDR(0x62fcae98);
     mem.cap_entries = *(const uint8_t * const volatile *)AP01_ROM_ADDR(0x62fcaea0);
@@ -114,12 +122,21 @@ int32_t ap01NativePowerSnapshot(Ap01PowerSnapshot *out) {
     mem.avg_power_dw = *(const volatile uint16_t *)AP01_ROM_ADDR(0x62fca860);
     mem.charger_pid = *(const volatile uint16_t *)AP01_ROM_ADDR(0x62fcae3e);
     mem.charger_model = *(const volatile uint8_t *)AP01_ROM_ADDR(0x62fcb892);
-    mem.temp_adc_mapped = *(const volatile uint8_t *)AP01_ROM_ADDR(0x62fcba61);
+    mem.usbc_temp_c = *(const volatile int8_t *)AP01_ROM_ADDR(0x62fcba61);
+    mem.pogo_temp_c = *(const volatile int8_t *)AP01_ROM_ADDR(0x62fcb893);
     return ap01ReadPowerFromMemory(mem, out);
 }
 
-int32_t ap01NativeDeviceSettings(Ap01DeviceSettings *out) {
+int32_t settings(void *, Ap01DeviceSettings *out) {
     const uint8_t *spec = (const uint8_t *)AP01_ROM_ADDR(0x62fcb930);
     return ap01ReadSettingsFromMemory(spec, out);
 }
+} // namespace
+
+Ap01PowerOps ap01NativePowerOps(void *context) {
+    return {context, snapshot, settings, 0};
+}
+#else
+Ap01PowerOps ap01NativePowerOps(void *) { return {}; }
+#endif
 #endif

@@ -265,7 +265,7 @@ static void publication(const char *package){
     std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(input)),{});
     AppPackageReader reader{&bytes,uint32_t(bytes.size()),[](void *p,uint32_t at,uint8_t *out,uint32_t n){auto &b=*(std::vector<uint8_t>*)p;
         if(at>b.size()||n>b.size()-at)return false;memcpy(out,b.data()+at,n);return true;}};
-    AppPackageView view{};AppPackageLimits limits{1u<<24,1u<<25,1u<<24,1u<<24,127,nullptr,3};CHECK(appPackageValidate(reader,limits,view)==AppPackageError::Ok);
+    AppPackageView view{};AppPackageLimits limits{1u<<24,1u<<25,1u<<24,1u<<24,127,nullptr,AP01_APP_ABI_VERSION};CHECK(appPackageValidate(reader,limits,view)==AppPackageError::Ok);
     Ap01Manifest manifest{};manifest.sequence=1;manifest.count=1;manifest.digest[0]=7;
     auto &e=manifest.entries[0];strcpy(e.id,view.app_id);strcpy(e.version,view.version);memcpy(e.digest,view.digest,32);
     e.package_bytes=bytes.size();e.image_bytes=view.image_bytes+view.bss_bytes;e.heap_bytes=view.heap_bytes;e.stack_bytes=view.stack_bytes;

@@ -1,6 +1,6 @@
 # AP01 固件模块
 
-当前基础平台为原厂 **1.0.2_0055**，支持 App ABI 3／平台函数表 3.1。修改版为 **0.1.4**。共享文件名不绑定 ROM 版本。
+当前基础平台为原厂 **1.0.2_0055**，支持 App ABI 4。最近发布的 **0.1.4** 使用 ABI 3。共享文件名不绑定 ROM 版本。
 
 ## 平台诊断版本协议
 
@@ -34,7 +34,7 @@ tag 与 Release 操作见 [版本发布](../../docs/releasing.md)。
 部分启动失败时只返回已成功启动的前缀；健康状态查运行状态接口。
 App 版本取自已验证的加载清单。
 无载入器 ROM 返回 `supports_app: false` 和 `apps: []`；支持载入但尚未启动或无 App 时
-返回 `supports_app: true` 和 `apps: []`。`supports_app` 指此 ROM 支持 ABI 3 文件 App 加载。
+返回 `supports_app: true` 和 `apps: []`。`supports_app` 指此 ROM 支持 ABI 4 文件 App 加载。
 无效运行快照返回 HTTP 503 / `runtime_snapshot`，不返回误导性的空列表。
 
 客户端：`python -B tooling/scripts/diagnostic-client.py --host IP:18080 --token-file CREDENTIAL.json --mac MAC --operation versions`。

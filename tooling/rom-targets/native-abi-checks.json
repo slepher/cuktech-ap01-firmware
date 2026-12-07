@@ -303,7 +303,7 @@
       "instruction_hex": "83da4a00"
     },
     {
-      "contract": "Power0055: PortRuntimeEntry runtime_proto offset 7",
+      "contract": "Power0055: PortRuntimeEntry power_cap_tier offset 7",
       "old": "0xa00b2b98",
       "new": "0xa00b2b98",
       "instruction_hex": "83c77a00"
@@ -357,7 +357,7 @@
       "instruction_hex": "2394e700"
     },
     {
-      "contract": "Power0055: IfaceShowItem port_switch offset 10",
+      "contract": "Power0055: IfaceShowItem allocated_cap_dw offset 10",
       "old": "0xa00b5a06",
       "new": "0xa00b5a06",
       "instruction_hex": "0357ad00"
@@ -399,7 +399,7 @@
       "instruction_hex": "b7b7fc6283d7e7e3"
     },
     {
-      "contract": "Power0055: gPortTempAdc store at 0x62fcba61",
+      "contract": "Power0055: USB-C temperature signed Celsius store at 0x62fcba61",
       "old": "0xa00af6d8",
       "new": "0xa00af6d8",
       "instruction_hex": "b7c7fc62a380a7a6"
@@ -427,6 +427,90 @@
       "old": "0xa00b3fce",
       "new": "0xa00b3fce",
       "instruction_hex": "03c6d40c"
+    },
+    {
+      "contract": "Power0055: Pogo temperature signed Celsius store at 0x62fcb893",
+      "old": "0xa00af5c0",
+      "new": "0xa00af5c0",
+      "instruction_hex": "ef709450b7c7fc62a389a788"
+    },
+    {
+      "contract": "Power0055: IfaceShowItem fallback negotiated_cw offset 16",
+      "old": "0xa00b5d46",
+      "new": "0xa00b5d46",
+      "instruction_hex": "8357290003d70d016306f7002398fd00"
+    },
+    {
+      "contract": "Power0055: IfaceShowItem fallback protocol offset 18",
+      "old": "0xa00b5d5a",
+      "new": "0xa00b5d5a",
+      "instruction_hex": "8347090003c72d016306f7002389fd00"
+    },
+    {
+      "contract": "Power0055: MiIotSpecProp screen_saver_mode offset 203",
+      "old": "0xa00b4176",
+      "new": "0xa00b4176",
+      "instruction_hex": "03c6b40c"
+    },
+    {
+      "contract": "Power0055: MiIotSpecProp screen_saver_time offset 204",
+      "old": "0xa00b41c0",
+      "new": "0xa00b41c0",
+      "instruction_hex": "03c6c40c"
+    },
+    {
+      "contract": "Power0055: MiIotSpecProp screen_saver_param offset 208",
+      "old": "0xa00b419a",
+      "new": "0xa00b419a",
+      "instruction_hex": "03c6040d"
+    },
+    {
+      "contract": "Power0055: MiIotSpecProp C1 AnXin switch offset 249",
+      "old": "0xa00b4428",
+      "new": "0xa00b4428",
+      "instruction_hex": "03c6940f"
+    },
+    {
+      "contract": "Power0055: MiIotSpecProp C2 AnXin switch offset 250",
+      "old": "0xa00b4472",
+      "new": "0xa00b4472",
+      "instruction_hex": "03c6a40f"
+    },
+    {
+      "contract": "Power0055: MiIotSpecProp C1 port switch offset 251",
+      "old": "0xa00b4402",
+      "new": "0xa00b4402",
+      "instruction_hex": "03c6b40f"
+    },
+    {
+      "contract": "Power0055: MiIotSpecProp C2 port switch offset 252",
+      "old": "0xa00b444e",
+      "new": "0xa00b444e",
+      "instruction_hex": "03c6c40f"
+    },
+    {
+      "contract": "Power0055: MiIotSpecProp C3 port switch offset 253",
+      "old": "0xa00b4498",
+      "new": "0xa00b4498",
+      "instruction_hex": "03c6d40f"
+    },
+    {
+      "contract": "Power0055: MiIotSpecProp USB-A port switch offset 254",
+      "old": "0xa00b44e8",
+      "new": "0xa00b44e8",
+      "instruction_hex": "03c6e40f"
+    },
+    {
+      "contract": "Power0055: PortCapEntry stride 8 (slli <<3)",
+      "old": "0xa00b2dae",
+      "new": "0xa00b2dae",
+      "instruction_hex": "93173d003e97"
+    },
+    {
+      "contract": "Power0055: C1/C2 PD cap <= 11 remaps to AVS (protocol 12)",
+      "old": "0xa00b2db8",
+      "new": "0xa00b2db8",
+      "instruction_hex": "6349a6011d466396c6002d466363e600b146"
     }
   ]
 }

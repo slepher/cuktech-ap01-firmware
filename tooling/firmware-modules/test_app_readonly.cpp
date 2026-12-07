@@ -338,7 +338,7 @@ int main(int argc,char **argv){
         directFiles=&files;
         puts("scoped admission: busy leaves real business untouched; retry restores Bundle and write permission (host thread identity)");
         struct Admission {Ap01PlatformApi api{};Ap01AppFiles *files;unsigned calls=0;} admission{{},&scoped};
-        admission.api.abi_version=3;admission.api.struct_bytes=sizeof(admission.api);
+        admission.api.abi_version=AP01_APP_ABI_VERSION;admission.api.struct_bytes=sizeof(admission.api);
         admission.api.write_scope=[](void *p,int32_t (*callback)(void *),void *argument,int32_t *result)->int32_t{
             auto &a=*(Admission *)p;++a.calls;
             return a.files->writeScope(callback,argument,*result)?AP01_APP_OK:AP01_APP_PENDING;

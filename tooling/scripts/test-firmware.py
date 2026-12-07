@@ -6,6 +6,7 @@ import importlib.util
 import json
 import struct
 import zlib
+from app_package import APP_ABI_VERSION
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('packager', Path(__file__).with_name('build-native-app-rom.py'))
@@ -53,6 +54,7 @@ def check(manifest_path):
         assert all(Path(item['path']).resolve().is_relative_to(ROOT) for item in audit['input_headers'])
         loader = manifest.get('app_loader', {})
         if 'manifest_path' in loader:
+            assert loader['abi_version'] == APP_ABI_VERSION
             assert loader['manifest_path'] == ('/resource/app-store/manifests/<content-digest>.amf' if loader.get('journal_selection') else '/resource/app-store/current.amf')
             assert loader['staging_bytes'] == 1 << 22
             assert loader['file_io_executor'] == 'worker' and loader['app_start_executor'] == 'ui'
@@ -60,7 +62,8 @@ def check(manifest_path):
             if loader.get('journal_selection'):
                 assert {'app_set_journal.cpp', 'app_set_selection.cpp'} <= names
             assert {'app_set_files.cpp', 'native_app_file_boot.cpp',
-                    'app_manifest.cpp', 'app_set_boot.cpp', 'native_app_set.cpp'} <= names
+                    'app_manifest.cpp', 'app_set_boot.cpp', 'native_app_set.cpp',
+                    'native_power.cpp'} <= names
     else:
         assert manifest['runtime'] == 'application' and manifest['screen_host']['abi'] == 1
     # A changed stock byte must be rejected, even with an updated recovery CRC.

@@ -1,7 +1,7 @@
 #ifndef AP01_APP_PLATFORM_API_H
 #define AP01_APP_PLATFORM_API_H
 #include "app_abi.h"
-#include "app_power_api.h"
+#include <stddef.h>
 #include "native_vfs_api.h"
 #include "app_network_api.h"
 #include "screen_port.h"
@@ -99,8 +99,12 @@ struct Ap01PlatformApi {
      * it ran; *result is its return value, not necessarily business success.
      * No exceptions, asynchronous work, or waiting for another writer inside. */
     int32_t (*write_scope)(void *,int32_t (*callback)(void *),void *,int32_t *result);
-    /* Read-only charging telemetry and display settings snapshots (UI executor). */
-    Ap01PowerOps power;
+    /* Optional service by ID/version. Invalid output or size returns INVALID.
+     * An unavailable service, version or capability grant returns UNSUPPORTED.
+     * Output is populated only on OK. */
+    int32_t (*query_service)(void *,uint32_t service_id,uint32_t version,
+                             void *out_ops,uint32_t ops_bytes);
+    uint32_t reserved_tail;
 };
 
 
@@ -113,13 +117,13 @@ struct Ap01PlatformApi {
 #else
 #define AP01_ABI_ASSERT _Static_assert
 #endif
-AP01_ABI_ASSERT(sizeof(Ap01PlatformApi)==304,"platform layout");
-AP01_ABI_ASSERT(sizeof(Ap01PowerOps)==16,"ABI 3 power layout");
-AP01_ABI_ASSERT(sizeof(Ap01Ui)==100,"ABI 3 UI layout");
-AP01_ABI_ASSERT(sizeof(Ap01AppBinding)==16,"ABI 3 binding layout");
-AP01_ABI_ASSERT(sizeof(Ap01AppHttpRequest)==48,"ABI 3 HTTP layout");
-AP01_ABI_ASSERT(sizeof(Ap01VfsOps)==52,"ABI 3 file layout");
-AP01_ABI_ASSERT(sizeof(Ap01NetworkOps)==36,"ABI 3 network layout");
+AP01_ABI_ASSERT(offsetof(Ap01PlatformApi,query_service)==288,"service query offset");
+AP01_ABI_ASSERT(sizeof(Ap01PlatformApi)==296,"platform layout");
+AP01_ABI_ASSERT(sizeof(Ap01Ui)==100,"ABI 4 UI layout");
+AP01_ABI_ASSERT(sizeof(Ap01AppBinding)==16,"ABI 4 binding layout");
+AP01_ABI_ASSERT(sizeof(Ap01AppHttpRequest)==48,"ABI 4 HTTP layout");
+AP01_ABI_ASSERT(sizeof(Ap01VfsOps)==52,"ABI 4 file layout");
+AP01_ABI_ASSERT(sizeof(Ap01NetworkOps)==36,"ABI 4 network layout");
 #undef AP01_ABI_ASSERT
 #endif
 #endif

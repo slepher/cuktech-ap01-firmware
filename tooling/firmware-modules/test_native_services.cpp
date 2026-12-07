@@ -194,7 +194,7 @@ int main(){
     assert(maintenance.handle(pair,100).status==503);maintenance.afterResponse(false);
     stockBusy=false;
     // Older adapters still hold the outer lock; a nested coordinated writer
-    // would fail, proving why the ABI 3 adapter explicitly delegates ownership.
+    // would fail, proving why the ABI 4 adapter explicitly delegates ownership.
     bridge.coordinatesWrites=false;
     Ap01Maintenance legacy(fs,port,bridge,"AABBCCDDEEFF",1);assert(legacy.begin());
     assert(legacy.handle(pair,100).status==503);legacy.afterResponse(true);

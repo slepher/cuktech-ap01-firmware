@@ -1,8 +1,8 @@
-# APX 容器格式 1／App ABI 3
+# APX 容器格式 1／App ABI 4
 
 当前加载平台基于原厂 **1.0.2_0055**，修改版为 **0.1.4**。固件 Release 与业务 App 包分别构建、分别发布，固件发布流程见 [版本发布](releasing.md)；本格式版本不随固件 tag 改变。
 
-写入器和生产加载器使用 App ABI 3。容器版本为 1，头部为 256 字节。平台表使用单一 ABI 版本字段，见 [平台接口](app-platform-api.md)。
+写入器和生产加载器使用 App ABI 4。容器版本为 1，头部为 256 字节。平台表使用单一 ABI 版本字段，见 [平台接口](app-platform-api.md)。
 
 三个入口是 start、event、health。App 代码和已发布回调保留至重启，不提供 prepare_stop/stop 或在线卸载。接口定义见 `tooling/firmware-modules/app_abi.h`；生产实现为 `app_package.h/.cpp`，离线写入器为 `tooling/scripts/app_package.py`。
 
@@ -13,7 +13,7 @@
 | 0 | magic | ASCII `APX` 后跟一个零字节 |
 | 4, 8, 12 | 格式版本、头长、文件总长 | 1、256、实际文件大小 |
 | 16, 20 | 目标、ISA | 1=AP01 平台合同、1=RV32IMAFC/ILP32F |
-| 24, 28 | ABI 版本、保留字 | 3、0 |
+| 24, 28 | ABI 版本、保留字 | 4、0 |
 | 32, 36 | 必需服务位图低、高 32 位 | 必须为平台服务集合的子集 |
 | 40, 44 | 映像文件偏移、字节数 | 256、4 的倍数 |
 | 48, 52 | text 映像内偏移、字节数 | 0、非空 |
@@ -36,7 +36,7 @@ text、rodata、data 顺序排列、不重叠；中间对齐填充必须为零�
 
 每条修正为 `[destination, target]`，均相对映像基址。destination 严格递增、4 字节对齐，完整字必须在 rodata 或 data，源字必须等于 target。
 target 必须落在实际 text、rodata、data 或 bss 内，不能指向填充和末尾之后。加载后该字变为 `base + target`。
-不接受 ELF 重定位类型、任意符号或原厂地址修正。外部服务须通过 ABI 3 的版本化服务表传入。
+不接受 ELF 重定位类型、任意符号或原厂地址修正。外部服务须通过 ABI 4 的版本化服务表传入。
 
 `appPackageValidate` 不分配内存、不执行代码，读失败或拒绝时输出视图清零。每次读请求不超过 256 字节。
 `appPackageLoad` 先完整校验，再检查调用者提供的容量、16 字节基址对齐和 RV32 地址溢出，复制、清 bss、应用修正。
@@ -51,4 +51,4 @@ mkdir -p build/app_package-check
 python3 -B tooling/scripts/test-app-package.py --out build/app_package-check
 ```
 
-覆盖 ABI 3 合法包、非支持 ABI 拒绝、保留入口非零、两基址修正、BSS、截断、读失败、摘要和资源预算。格式检查不等于硬件运行验收。
+覆盖 ABI 4 合法包、非支持 ABI 拒绝、保留入口非零、两基址修正、BSS、截断、读失败、摘要和资源预算。格式检查不等于硬件运行验收。
